@@ -118,7 +118,7 @@ These match the phone mock-ups on the website, which are the reference screens.
 
 **Session cards:** start time in Lora (`lead`) in a left column with the length in `caption` below; the card holds the client (bold) and location (icon plus `caption`: a pin for a place, a video icon for remote). Upcoming: `white` with the `card` shadow; the next one gets an ink "Up next" badge. Done: `inkWash`, no shadow, muted text, and a bold "Done" with a solid ink tick circle.
 
-**Tab bar:** a `white` pill floating above the content with the `floating` shadow. The active tab is an ink pill with paper icon and label. Scrolling screens pad their bottom so the last item clears it.
+**Tab bar:** a `white` pill floating above the content with the `floating` shadow. The active tab is an ink pill with paper icon and label. Beside it, the same height, sits the yellow round "New session" button with an ink plus: the app's main action, on every tab. Scrolling screens pad their bottom so the last item clears it.
 
 **Icon buttons:** 44×44 `white` circle with the `card` shadow and one ink Lucide icon (for example Settings). Always give them an accessible label.
 

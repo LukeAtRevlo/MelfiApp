@@ -7,7 +7,13 @@ import { colors } from "@/theme";
 export default function TabLayout() {
   return (
     <Tabs
-      tabBar={(props) => <FloatingTabBar {...props} />}
+      tabBar={(props) => (
+        <FloatingTabBar
+          {...props}
+          // TODO: open the new session screen once it exists
+          onNewSession={undefined}
+        />
+      )}
       screenOptions={{
         headerShown: false,
         sceneStyle: { backgroundColor: colors.paper },

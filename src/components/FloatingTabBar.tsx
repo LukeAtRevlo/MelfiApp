@@ -1,11 +1,15 @@
 import type { Tabs } from "expo-router";
+import { Plus } from "lucide-react-native";
 import type { ComponentProps } from "react";
 import { Pressable, Text, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { colors, shadows, space } from "@/theme";
 
-type TabBarProps = Parameters<NonNullable<ComponentProps<typeof Tabs>["tabBar"]>>[0];
+type TabBarProps = Parameters<NonNullable<ComponentProps<typeof Tabs>["tabBar"]>>[0] & {
+  /** The yellow plus button beside the tabs */
+  onNewSession?: () => void;
+};
 
 /** Height of the pill itself: 56 tall tabs plus 4 padding top and bottom */
 const TAB_BAR_HEIGHT = 64;
@@ -18,15 +22,18 @@ export function useTabBarInset() {
   return bottomOffset(insets.bottom) + TAB_BAR_HEIGHT + space.lg;
 }
 
-/** A white pill floating above the content; the active tab flips to ink. */
-export function FloatingTabBar({ state, descriptors, navigation, insets }: TabBarProps) {
+/**
+ * A white pill of tabs floating above the content, with the yellow new-session button beside it.
+ * The active tab flips to ink.
+ */
+export function FloatingTabBar({ state, descriptors, navigation, insets, onNewSession }: TabBarProps) {
   return (
     <View
       pointerEvents="box-none"
-      className="absolute left-0 right-0 px-xl"
+      className="absolute left-0 right-0 flex-row items-center gap-sm px-xl"
       style={{ bottom: bottomOffset(insets.bottom) }}
     >
-      <View className="flex-row rounded-pill bg-white p-xs" style={shadows.floating}>
+      <View className="flex-1 flex-row rounded-pill bg-white p-xs" style={shadows.floating}>
         {state.routes.map((route, index) => {
           const { options } = descriptors[route.key];
           const focused = state.index === index;
@@ -56,6 +63,16 @@ export function FloatingTabBar({ state, descriptors, navigation, insets }: TabBa
           );
         })}
       </View>
+
+      <Pressable
+        onPress={onNewSession}
+        accessibilityRole="button"
+        accessibilityLabel="New session"
+        className="h-16 w-16 items-center justify-center rounded-pill bg-yellow active:bg-yellow-light"
+        style={shadows.floating}
+      >
+        <Plus color={colors.ink} size={28} strokeWidth={2.5} />
+      </Pressable>
     </View>
   );
 }
