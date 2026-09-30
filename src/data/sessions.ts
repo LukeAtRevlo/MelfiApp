@@ -27,10 +27,8 @@ export type Session = {
   status: SessionStatus;
 };
 
-const SESSION_LENGTH = 50;
-
-/** Sessions a day that feels right. Placeholder until it comes from the therapist's settings. */
-export const DAILY_CAPACITY = 4;
+/** Length of one session in minutes. Placeholder until it's a setting. */
+export const SESSION_LENGTH = 50;
 
 /** Client, start time, and a place name or "remote" */
 type Booking = [clientName: string, startsAt: string, where: string];

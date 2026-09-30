@@ -24,6 +24,20 @@ export function weekDays(date: Date) {
   return Array.from({ length: 7 }, (_, i) => addDays(monday, i));
 }
 
+/** Minutes since midnight to 24-hour "HH:mm". */
+export function formatTime(minutes: number) {
+  const hours = String(Math.floor(minutes / 60)).padStart(2, "0");
+  return `${hours}:${String(minutes % 60).padStart(2, "0")}`;
+}
+
+/** A length of time for people: "3h", "30 min", "7h 30m". */
+export function formatDuration(minutes: number) {
+  const hours = Math.floor(minutes / 60);
+  const rest = minutes % 60;
+  if (hours === 0) return `${rest} min`;
+  return rest === 0 ? `${hours}h` : `${hours}h ${rest}m`;
+}
+
 /** "HH:mm" to minutes since midnight, for sorting and comparing times. */
 export function minutesSinceMidnight(time: string) {
   const [hours, minutes] = time.split(":").map(Number);

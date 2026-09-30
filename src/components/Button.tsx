@@ -1,0 +1,35 @@
+import type { LucideIcon } from "lucide-react-native";
+import { Pressable, Text } from "react-native";
+
+import { colors } from "@/theme";
+
+type ButtonProps = {
+  label: string;
+  onPress?: () => void;
+  /** primary: yellow, one per screen. dark: confirm actions. quiet: secondary actions. */
+  variant?: "primary" | "dark" | "quiet";
+  icon?: LucideIcon;
+  /** Stretch across the container, for actions at the foot of a sheet or card */
+  fullWidth?: boolean;
+};
+
+const styles = {
+  primary: { button: "bg-yellow active:bg-yellow-light", text: "text-ink", icon: colors.ink },
+  dark: { button: "bg-ink active:bg-ink-soft", text: "text-paper", icon: colors.paper },
+  quiet: { button: "bg-ink-wash active:bg-ink-line", text: "text-ink", icon: colors.ink },
+} as const;
+
+export function Button({ label, onPress, variant = "primary", icon: Icon, fullWidth = false }: ButtonProps) {
+  const style = styles[variant];
+
+  return (
+    <Pressable
+      onPress={onPress}
+      accessibilityRole="button"
+      className={`min-h-12 flex-row items-center justify-center gap-xs rounded-pill px-lg ${fullWidth ? "self-stretch" : "self-start"} ${style.button}`}
+    >
+      {Icon && <Icon color={style.icon} size={18} strokeWidth={2.25} />}
+      <Text className={`font-body-bold text-body ${style.text}`}>{label}</Text>
+    </Pressable>
+  );
+}

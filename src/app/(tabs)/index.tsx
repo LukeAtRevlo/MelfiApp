@@ -9,14 +9,16 @@ import { IconButton } from "@/components/IconButton";
 import { InsightCard } from "@/components/InsightCard";
 import { SessionTimeline } from "@/components/SessionTimeline";
 import { WeekStrip } from "@/components/WeekStrip";
-import { DAILY_CAPACITY, getSessionsForWeek, sortByStartTime } from "@/data/sessions";
+import { getSessionsForWeek, sortByStartTime } from "@/data/sessions";
 import { toDateKey, weekDays } from "@/lib/dates";
 import { getWeekInsight } from "@/lib/insights";
+import { useSchedule } from "@/state/schedule";
 import { space } from "@/theme";
 
 export default function TodayScreen() {
   const insets = useSafeAreaInsets();
   const tabBarInset = useTabBarInset();
+  const { dailyCapacity } = useSchedule().schedule;
   const now = new Date();
   const today = toDateKey(now);
   const [selectedDate, setSelectedDate] = useState(today);
@@ -29,7 +31,7 @@ export default function TodayScreen() {
     sessionCounts[session.date] = (sessionCounts[session.date] ?? 0) + 1;
   }
 
-  const insight = getWeekInsight(days, sessionCounts, DAILY_CAPACITY);
+  const insight = getWeekInsight(days, sessionCounts, dailyCapacity);
   const insightAction = insight.action;
 
   const isToday = selectedDate === today;
@@ -76,6 +78,7 @@ export default function TodayScreen() {
           selectedDate={selectedDate}
           today={today}
           sessionCounts={sessionCounts}
+          capacity={dailyCapacity}
           onSelect={setSelectedDate}
         />
       </View>

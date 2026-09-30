@@ -8,17 +8,20 @@ type IconButtonProps = {
   /** Read out by screen readers; icon-only buttons always need one */
   label: string;
   onPress?: () => void;
+  disabled?: boolean;
 };
 
 /** A round white button holding one icon, lifted slightly off the page. */
-export function IconButton({ icon: Icon, label, onPress }: IconButtonProps) {
+export function IconButton({ icon: Icon, label, onPress, disabled = false }: IconButtonProps) {
   return (
     <Pressable
       onPress={onPress}
+      disabled={disabled}
       accessibilityRole="button"
       accessibilityLabel={label}
-      className="h-11 w-11 items-center justify-center rounded-pill bg-white active:bg-ink-wash"
-      style={shadows.card}
+      accessibilityState={{ disabled }}
+      className={`h-11 w-11 items-center justify-center rounded-pill bg-white active:bg-ink-wash ${disabled ? "opacity-40" : ""}`}
+      style={disabled ? undefined : shadows.card}
     >
       <Icon color={colors.ink} size={20} strokeWidth={2} />
     </Pressable>
