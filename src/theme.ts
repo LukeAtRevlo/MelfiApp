@@ -32,6 +32,11 @@ export const colors = {
 	paperLine: 'rgba(254, 254, 250, 0.1)',
 } as const;
 
+export const gradients = {
+	/** Dark insight card: ink easing into a slightly lighter, warmer dark */
+	insight: [colors.ink, '#3a3311'] as const,
+} as const;
+
 export const fonts = {
 	display: 'Lora_500Medium',
 	displayItalic: 'Lora_500Medium_Italic',
@@ -83,6 +88,14 @@ export const borders = {
 } as const;
 
 export const shadows = {
+	/** Soft layered depth for cards in a list: a tight contact shadow plus a wide ambient one */
+	card: {
+		boxShadow: `0 1px 2px rgba(${ink}, 0.06), 0 8px 24px rgba(${ink}, 0.07)`,
+	},
+	/** Things that float over scrolling content, like the tab bar */
+	floating: {
+		boxShadow: `0 2px 6px rgba(${ink}, 0.06), 0 12px 32px rgba(${ink}, 0.12)`,
+	},
 	/** The one lifted card on a screen. Most surfaces should be flat. */
 	lifted: {
 		shadowColor: colors.ink,
@@ -122,5 +135,5 @@ export const brandPaths = {
 	},
 } as const;
 
-export const theme = { colors, fonts, fontSizes, lineHeights, space, radii, borders, shadows, motion, highlight, brandPaths };
+export const theme = { colors, gradients, fonts, fontSizes, lineHeights, space, radii, borders, shadows, motion, highlight, brandPaths };
 export type Theme = typeof theme;

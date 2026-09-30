@@ -17,7 +17,7 @@ Lots of space, few colours, soft shapes, and one bright yellow accent used spari
 | `white` | `#ffffff` | Cards and inputs sitting on `paper`. |
 | `yellow` | `#ffe100` | Primary buttons, the brand dot, highlights, the one thing you want tapped. |
 | `yellowLight` | `#ffed6a` | Pressed / hover state of yellow buttons. |
-| `green` | `#81e686` | Success and positive states (ticks, "Synced"). |
+| `green` | `#81e686` | Success and positive states ("Synced"). Not for completed sessions, which use an ink tick. |
 | `mint` | `#cdf5cf` | Soft badges ("3 months free", "Coming soon"). An opaque tint of `green`, so it looks the same on light or dark. |
 
 **Ink at lower strength** for hierarchy instead of greys:
@@ -35,6 +35,7 @@ Lots of space, few colours, soft shapes, and one bright yellow accent used spari
 - Yellow is an **accent**, not a text colour. Yellow text on paper is unreadable. Put ink text *on* yellow instead.
 - One yellow thing per screen area. If everything is yellow, nothing stands out.
 - Dark sections (`ink` background) use `paper` text, and yellow for the emphasised italic word.
+- One gradient only: `gradients.insight` (ink easing into a warmer dark) for the insight card. Don't add others.
 
 ---
 
@@ -77,7 +78,15 @@ Two fonts, both from Google Fonts:
 
 **Borders:** hairline, 1px of `inkLine` (ink at 10%). No heavy outlines.
 
-**Shadows:** rare and very soft, only to lift the one card that matters (ink at about 5%, large blur). Most surfaces are flat.
+**Shadows and depth:** soft and layered, and always meaningful: height shows what matters now. Three levels, from `shadows` in `theme.ts`:
+
+| Token | Use for |
+|---|---|
+| `floating` | Things over scrolling content: the tab bar |
+| `lifted` | The one hero card on a screen: the insight card |
+| `card` | Items still to come in a list: upcoming session cards, icon buttons |
+
+Things that are done or in the past sit **flat** in an `inkWash` card with no shadow, so they visibly recede. Never add a shadow just for decoration.
 
 **Spacing:** 4-point grid. Common steps: 4, 8, 12, 16, 20, 24, 32, 48. Screens get 16–20 side padding. Be generous: when in doubt, add space rather than a divider.
 
@@ -103,13 +112,21 @@ These match the phone mock-ups on the website, which are the reference screens.
 
 **Toggles:** ink track with a paper knob when on; `inkLine` track when off.
 
-**Progress:** 10 tall, pill ends, ink fill on an `inkLine` track. Segmented version for daily capacity (one segment per session).
+**Progress:** 10 tall, pill ends, ink fill on an `inkLine` track. Segmented version for daily capacity (one segment per session). Sessions past capacity extend the bar in yellow after a small gap, so an over-full day is longer as well as coloured.
+
+**Week strip:** Monday to Sunday, each day a pill with its initial and date, and a small capacity bar underneath. Selected day: ink pill, paper text. Today, when another day is selected: `inkLine` pill.
+
+**Session cards:** start time in Lora (`lead`) in a left column with the length in `caption` below; the card holds the client (bold) and location (icon plus `caption`: a pin for a place, a video icon for remote). Upcoming: `white` with the `card` shadow; the next one gets an ink "Up next" badge. Done: `inkWash`, no shadow, muted text, and a bold "Done" with a solid ink tick circle.
+
+**Tab bar:** a `white` pill floating above the content with the `floating` shadow. The active tab is an ink pill with paper icon and label. Scrolling screens pad their bottom so the last item clears it.
+
+**Icon buttons:** 44×44 `white` circle with the `card` shadow and one ink Lucide icon (for example Settings). Always give them an accessible label.
 
 **Buffers and breaks:** shown as a diagonal-striped strip (ink at 6%) so protected time reads as "kept clear" rather than empty.
 
 **Other calendars' events** (Google, Outlook): `inkWash` fill, `inkMuted` text, source name underneath in `caption`. They sit quietly behind melfi's own sessions.
 
-**Insight cards:** small `inkFaint` label ("Monday look-ahead"), one or two sentences, then one action chip. The most important insight gets the white, lifted card and a yellow action; the rest are flat with quiet actions.
+**Insight cards:** small label ("Week look-ahead"), one or two sentences, then one action chip. The most important insight gets the dark gradient card (`gradients.insight`, `lifted` shadow): `paperSoft` label, `paper` text, the key fact in yellow Lora italic, and a yellow action. The rest are flat with quiet actions.
 
 **Icons:** [Lucide](https://lucide.dev), 2px stroke, rounded caps. Animated Lucide icons (lucide-animated) for moments of delight, played once on entry or on press.
 
