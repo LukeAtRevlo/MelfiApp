@@ -13,17 +13,20 @@ type DayPillProps = {
   accessibilityLabel: string;
   /** Shown under the pill, e.g. a capacity bar */
   footer?: ReactNode;
+  /** Faded and not tappable, e.g. a day that has passed */
+  disabled?: boolean;
 };
 
 /** One day in a Monday–Sunday strip. The selected day flips to ink. */
-export function DayPill({ initial, value, selected, highlighted, onPress, accessibilityLabel, footer }: DayPillProps) {
+export function DayPill({ initial, value, selected, highlighted, onPress, accessibilityLabel, footer, disabled }: DayPillProps) {
   return (
     <Pressable
       onPress={onPress}
+      disabled={disabled}
       accessibilityRole="button"
-      accessibilityState={{ selected }}
+      accessibilityState={{ selected, disabled }}
       accessibilityLabel={accessibilityLabel}
-      className="flex-1 items-center"
+      className={`flex-1 items-center ${disabled ? "opacity-40" : ""}`}
     >
       <View
         className={`w-11 items-center rounded-pill py-md ${

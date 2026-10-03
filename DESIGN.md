@@ -112,19 +112,23 @@ These match the phone mock-ups on the website, which are the reference screens.
 
 **Toggles:** ink track with a paper knob when on; `inkLine` track when off.
 
-**Progress:** 10 tall, pill ends, ink fill on an `inkLine` track. Segmented version for daily capacity (one segment per session). Sessions past capacity extend the bar in yellow after a small gap, so an over-full day is longer as well as coloured.
+**Progress:** 10 tall, pill ends, ink fill on an `inkLine` track. Segmented version for daily capacity (one segment per session, or a smooth fill above six so it keeps a fixed width). Sessions past capacity extend the bar in yellow after a small gap, so an over-full day is longer as well as coloured.
 
-**Week strip:** Monday to Sunday, each day a pill with its initial and date, and a small capacity bar underneath. Selected day: ink pill, paper text. Today, when another day is selected: `inkLine` pill.
+**Week strip:** Monday to Sunday, swiped left or right a week at a time (no arrows), each day a pill with its initial and date, and a small capacity bar underneath. Selected day: ink pill, paper text. Today, when another day is selected: `inkLine` pill.
 
-**Session cards:** start time in Lora (`lead`) in a left column with the length in `caption` below; the card holds the client (bold) and location (icon plus `caption`: a pin for a place, a video icon for remote). Upcoming: `white` with the `card` shadow; the next one gets an ink "Up next" badge. Done: `inkWash`, no shadow, muted text, and a bold "Done" with a solid ink tick circle.
+**Session cards:** start time in Lora (`lead`) in a left column with the length in `caption` below; the card holds the client (bold) and location (icon plus `caption`: a pin for a place, a video icon for remote). Upcoming: `white` with the `card` shadow; the next one gets an ink "Up next" badge. Done: `inkWash`, no shadow, muted text, and a bold "Done" with a solid ink tick circle. On a day in progress, sessions still to come are listed first (the next one at the top), then finished ones under an "Earlier today" label.
 
 **Tab bar:** a `white` pill floating above the content with the `floating` shadow. The active tab is an ink pill with paper icon and label. Beside it, the same height, sits the yellow round "New session" button with an ink plus: the app's main action, on every tab. Scrolling screens pad their bottom so the last item clears it.
 
 **Icon buttons:** 44×44 `white` circle with the `card` shadow and one ink Lucide icon (for example Settings). Always give them an accessible label.
 
+**Sheets:** native bottom sheets (Expo Router routes with `presentation: "formSheet"`), sized to their content, with a grabber and the `card` corner radius. Content goes in `SheetScreen`: a Lora `title` at the top (not a native header, which Android doesn't support in sheets) and full-width actions at the foot, the confirming one `dark`. Use a sheet for one focused task; keep the page behind it as the overview. Sheets with scroll wheels turn off swipe-to-dismiss and offer Cancel.
+
+**Grouped lists:** related rows in one `white` card with a hairline border and hairlines between rows (`ListRow`, `ToggleRow`). A small uppercase `inkFaint` label sits above each group.
+
 **Buffers and breaks:** shown as a diagonal-striped strip (ink at 6%) so protected time reads as "kept clear" rather than empty.
 
-**Other calendars' events** (Google, Outlook): `inkWash` fill, `inkMuted` text, source name underneath in `caption`. They sit quietly behind melfi's own sessions.
+**Other calendars' events** (Google, Outlook): no fill, a dashed `inkLine` outline, `inkMuted` title, and the calendar's name underneath in `caption` with a calendar icon. The time column shows the start and "to" the end. They sit quietly between melfi's own sessions (grey fill is reserved for completed sessions).
 
 **Insight cards:** small label ("Week look-ahead"), one or two sentences, then one action chip. The most important insight gets the dark gradient card (`gradients.insight`, `lifted` shadow): `paperSoft` label, `paper` text, the key fact in yellow Lora italic, and a yellow action. The rest are flat with quiet actions.
 
@@ -171,6 +175,7 @@ melfi talks like a kind, organised colleague.
 
 - **AI never sees client details.** Insights are written from schedule totals only (session counts, capacity, hours, breaks). No client names, notes, contact details or anything that identifies a client may be sent to an AI model. This promise is published on the website.
 - Client-facing booking pages show nothing personal until the client has verified with a one-time code.
+- Sessions added to Google or Outlook are titled "melfi session" by default. Client names go into calendar events only if the therapist turns on "Show client names in events", because calendars are shared and shown on lock screens.
 - Therapy is sensitive: even "this person is a client" is private information. Never show client names in notifications on the lock screen without the therapist opting in.
 
 ---

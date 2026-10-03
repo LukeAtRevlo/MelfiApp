@@ -17,6 +17,8 @@ export type SessionStatus = "upcoming" | "completed";
 
 export type Session = {
   id: string;
+  /** Set for sessions booked in the app; the sample sessions only have a name */
+  clientId?: string;
   clientName: string;
   /** Local date, "YYYY-MM-DD" */
   date: string;
@@ -25,9 +27,19 @@ export type Session = {
   durationMinutes: number;
   location: SessionLocation;
   status: SessionStatus;
+  /** The session type booked, for sessions booked in the app */
+  sessionTypeId?: string;
 };
 
-/** Length of one session in minutes. Placeholder until it's a setting. */
+/** Completed once it has ended, otherwise upcoming. */
+export function statusAt(date: string, startsAt: string, durationMinutes: number, now = new Date()): SessionStatus {
+  const today = toDateKey(now);
+  const endsAt = minutesSinceMidnight(startsAt) + durationMinutes;
+  const nowMinutes = now.getHours() * 60 + now.getMinutes();
+  return date < today || (date === today && endsAt <= nowMinutes) ? "completed" : "upcoming";
+}
+
+/** Length of the sample sessions in minutes. Real sessions will take theirs from the session type booked. */
 export const SESSION_LENGTH = 50;
 
 /** Client, start time, and a place name or "remote" */
@@ -66,27 +78,19 @@ const toLocation = (where: string): SessionLocation =>
 
 export function getSessionsForWeek(date: Date, now = new Date()): Session[] {
   const monday = startOfWeek(date);
-  const today = toDateKey(now);
-  const nowMinutes = now.getHours() * 60 + now.getMinutes();
 
   return sampleWeek.flatMap((bookings, dayIndex) => {
     const dateKey = toDateKey(addDays(monday, dayIndex));
 
-    return bookings.map(([clientName, startsAt, where]) => {
-      const endsAt = minutesSinceMidnight(startsAt) + SESSION_LENGTH;
-      const hasEnded =
-        dateKey < today || (dateKey === today && endsAt <= nowMinutes);
-
-      return {
-        id: `${dateKey}-${startsAt}`,
-        clientName,
-        date: dateKey,
-        startsAt,
-        durationMinutes: SESSION_LENGTH,
-        location: toLocation(where),
-        status: hasEnded ? "completed" : "upcoming",
-      };
-    });
+    return bookings.map(([clientName, startsAt, where]) => ({
+      id: `${dateKey}-${startsAt}`,
+      clientName,
+      date: dateKey,
+      startsAt,
+      durationMinutes: SESSION_LENGTH,
+      location: toLocation(where),
+      status: statusAt(dateKey, startsAt, SESSION_LENGTH, now),
+    }));
   });
 }
 
@@ -95,6 +99,13 @@ export function sortByStartTime(sessions: Session[]) {
     (a, b) =>
       minutesSinceMidnight(a.startsAt) - minutesSinceMidnight(b.startsAt),
   );
+}
+
+/** Number of sessions per "YYYY-MM-DD" */
+export function countByDate(sessions: Session[]) {
+  const counts: Record<string, number> = {};
+  for (const session of sessions) counts[session.date] = (counts[session.date] ?? 0) + 1;
+  return counts;
 }
 
 export function describeLocation(location: SessionLocation) {

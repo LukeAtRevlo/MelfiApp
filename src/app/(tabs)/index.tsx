@@ -1,47 +1,73 @@
-import { Settings } from "lucide-react-native";
-import { useMemo, useState } from "react";
-import { ScrollView, Text, View } from "react-native";
+import { router } from "expo-router";
+import { CalendarDays, CalendarSearch, ChevronRight, Clock, Settings, X } from "lucide-react-native";
+import { useCallback } from "react";
+import { Pressable, ScrollView, Text, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
+import { Badge } from "@/components/Badge";
+import { Button } from "@/components/Button";
 import { Emphasis } from "@/components/Emphasis";
 import { useTabBarInset } from "@/components/FloatingTabBar";
 import { IconButton } from "@/components/IconButton";
 import { InsightCard } from "@/components/InsightCard";
 import { SessionTimeline } from "@/components/SessionTimeline";
 import { WeekStrip } from "@/components/WeekStrip";
-import { getSessionsForWeek, sortByStartTime } from "@/data/sessions";
-import { toDateKey, weekDays } from "@/lib/dates";
+import { getExternalEventsForWeek } from "@/data/externalEvents";
+import { describeHours, hoursForDate, isChanged } from "@/data/schedule";
+import { countByDate, sortByStartTime } from "@/data/sessions";
+import { fromDateKey, startOfWeek, toDateKey, weekDays } from "@/lib/dates";
 import { getWeekInsight } from "@/lib/insights";
+import { useCalendars } from "@/state/calendars";
+import { useProfile } from "@/state/profile";
 import { useSchedule } from "@/state/schedule";
-import { space } from "@/theme";
+import { useSessions } from "@/state/sessions";
+import { useViewDate } from "@/state/viewDate";
+import { colors, space } from "@/theme";
+
+const shortDate = (date: Date) => date.toLocaleDateString("en-GB", { day: "numeric", month: "short" });
 
 export default function TodayScreen() {
   const insets = useSafeAreaInsets();
   const tabBarInset = useTabBarInset();
-  const { dailyCapacity } = useSchedule().schedule;
+  const { schedule } = useSchedule();
+  const { dailyCapacity } = schedule;
+  const { connections, promptDismissed, dismissPrompt } = useCalendars();
+  const { showInsights } = useProfile();
   const now = new Date();
   const today = toDateKey(now);
-  const [selectedDate, setSelectedDate] = useState(today);
+  const { viewDate: selectedDate, setViewDate: setSelectedDate } = useViewDate();
+  const { sessionsForWeek } = useSessions();
+  const countsForWeek = useCallback((monday: Date) => countByDate(sessionsForWeek(monday)), [sessionsForWeek]);
 
-  const days = useMemo(() => weekDays(new Date()), []);
-  const weekSessions = useMemo(() => getSessionsForWeek(new Date()), []);
+  // The week on screen, which can be any week; the insight always looks at this week
+  const selectedDay = fromDateKey(selectedDate);
+  const weekKey = toDateKey(startOfWeek(selectedDay));
+  const isThisWeek = weekKey === toDateKey(startOfWeek(now));
+  const days = weekDays(selectedDay);
+  const weekSessions = sessionsForWeek(selectedDay);
+  const weekEvents = getExternalEventsForWeek(
+    selectedDay,
+    connections.map((c) => c.provider),
+  );
 
-  const sessionCounts: Record<string, number> = {};
-  for (const session of weekSessions) {
-    sessionCounts[session.date] = (sessionCounts[session.date] ?? 0) + 1;
-  }
+  const insight = getWeekInsight(weekDays(now), countByDate(sessionsForWeek(now)), dailyCapacity);
 
-  const insight = getWeekInsight(days, sessionCounts, dailyCapacity);
+  const weekLabel = isThisWeek ? "This week" : `${shortDate(days[0])} – ${shortDate(days[6])}`;
   const insightAction = insight.action;
 
   const isToday = selectedDate === today;
   const sessions = sortByStartTime(
     weekSessions.filter((s) => s.date === selectedDate),
   );
+  const events = weekEvents.filter((e) => e.date === selectedDate);
   const nextSession = isToday ? sessions.find((s) => s.status === "upcoming") : undefined;
+  const showCalendarPrompt = connections.length === 0 && !promptDismissed;
 
-  const selectedDay =
-    days.find((day) => toDateKey(day) === selectedDate) ?? now;
+  const dayHours = hoursForDate(schedule, selectedDate);
+  const dayChanged = isChanged(schedule, selectedDate);
+  const hoursText = dayHours.length ? describeHours(dayHours) : "Day off";
+  const canChangeDay = selectedDate >= today;
+
   const dateLabel = selectedDay.toLocaleDateString("en-GB", {
     weekday: "long",
     day: "numeric",
@@ -68,31 +94,67 @@ export default function TodayScreen() {
             {todayWeekday} <Emphasis>{todayDate}</Emphasis>
           </Text>
         </View>
-        {/* TODO: open the settings page once it exists */}
-        <IconButton icon={Settings} label="Settings" />
+        <View className="flex-row gap-sm">
+          <IconButton icon={CalendarSearch} label="Go to a date" onPress={() => router.push("/go-to-date")} />
+          <IconButton icon={Settings} label="Settings" onPress={() => router.push("/settings")} />
+        </View>
       </View>
 
-      <View className="mt-xxl px-lg">
+      {/* Swipe the strip for other weeks; "Today" appears once you've moved away */}
+      <View className="mt-xl min-h-11 flex-row items-center justify-between px-xl">
+        <Text accessibilityLiveRegion="polite" className="font-body-bold text-body text-ink">
+          {weekLabel}
+        </Text>
+        {!isToday && <Button label="Today" variant="quiet" onPress={() => setSelectedDate(today)} />}
+      </View>
+
+      <View className="mt-sm">
         <WeekStrip
-          days={days}
           selectedDate={selectedDate}
           today={today}
-          sessionCounts={sessionCounts}
+          countsForWeek={countsForWeek}
           capacity={dailyCapacity}
           onSelect={setSelectedDate}
         />
       </View>
-      <View className="mt-xxl px-xl">
-        <InsightCard
-          label={insight.label}
-          message={insight.message}
-          highlight={insight.highlight}
-          actionLabel={insightAction?.label}
-          onAction={
-            insightAction && (() => setSelectedDate(insightAction.date))
-          }
-        />
-      </View>
+      {/* About this week, so only shown while it's on screen. Can be switched off in Settings → Insights */}
+      {showInsights && isThisWeek && (
+        <View className="mt-xxl px-xl">
+          <InsightCard
+            label={insight.label}
+            message={insight.message}
+            highlight={insight.highlight}
+            actionLabel={insightAction?.label}
+            onAction={
+              insightAction && (() => setSelectedDate(insightAction.date))
+            }
+          />
+        </View>
+      )}
+
+      {/* Shown once, until a calendar is connected or the card is dismissed */}
+      {showCalendarPrompt && (
+        <View className={`mx-xl rounded-card border border-ink-line bg-white p-lg ${showInsights && isThisWeek ? "mt-md" : "mt-xxl"}`}>
+          <View className="flex-row items-start gap-md">
+            <CalendarDays color={colors.ink} size={20} strokeWidth={2} />
+            <Text className="flex-1 font-body text-body text-ink">
+              Connect Google or Outlook so your busy times are kept free.
+            </Text>
+            <Pressable
+              onPress={dismissPrompt}
+              accessibilityRole="button"
+              accessibilityLabel="Dismiss"
+              hitSlop={12}
+              className="-mr-xs -mt-xs h-8 w-8 items-center justify-center rounded-pill active:bg-ink-wash"
+            >
+              <X color={colors.inkMuted} size={18} strokeWidth={2} />
+            </Pressable>
+          </View>
+          <View className="ml-xxxl mt-md">
+            <Button label="Connect calendar" variant="quiet" onPress={() => router.push("/settings/calendars")} />
+          </View>
+        </View>
+      )}
 
       <View className="mt-xxxl px-xl">
         {/* The header already names today, so only label other days */}
@@ -113,9 +175,30 @@ export default function TodayScreen() {
           </Text>
         )}
 
+        {/* This day's working hours, with a shortcut to change just this date */}
+        <Pressable
+          onPress={() => router.push(`/date/${selectedDate}`)}
+          disabled={!canChangeDay}
+          accessibilityRole="button"
+          accessibilityLabel={`Working hours ${when}: ${hoursText}${dayChanged ? ", changed" : ""}`}
+          accessibilityHint={canChangeDay ? "Change the hours for this day only" : undefined}
+          className="mt-md min-h-11 flex-row flex-wrap items-center gap-sm self-start active:opacity-60"
+        >
+          <Clock color={colors.inkMuted} size={16} strokeWidth={2} />
+          <Text className="font-body text-body text-ink-muted">{hoursText}</Text>
+          {dayChanged && <Badge label="Changed" tone="emphasis" />}
+          {canChangeDay && (
+            <View className="flex-row items-center">
+              <Text className="font-body-bold text-body text-ink">Change</Text>
+              <ChevronRight color={colors.ink} size={16} strokeWidth={2.25} />
+            </View>
+          )}
+        </Pressable>
+
         <View className="mt-xxxl">
           <SessionTimeline
             sessions={sessions}
+            events={events}
             nextSessionId={nextSession?.id}
           />
         </View>

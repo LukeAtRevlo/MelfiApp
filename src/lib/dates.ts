@@ -5,6 +5,19 @@ export function toDateKey(date: Date) {
   return `${date.getFullYear()}-${month}-${day}`;
 }
 
+/** "YYYY-MM-DD" back to a local Date at midnight. */
+export function fromDateKey(key: string) {
+  const [year, month, day] = key.split("-").map(Number);
+  return new Date(year, month - 1, day);
+}
+
+/** "Today", "Tomorrow", or a short date like "Fri 2 Oct". */
+export function describeDay(key: string, now = new Date()) {
+  if (key === toDateKey(now)) return "Today";
+  if (key === toDateKey(addDays(now, 1))) return "Tomorrow";
+  return fromDateKey(key).toLocaleDateString("en-GB", { weekday: "short", day: "numeric", month: "short" });
+}
+
 export function addDays(date: Date, days: number) {
   const next = new Date(date);
   next.setDate(next.getDate() + days);

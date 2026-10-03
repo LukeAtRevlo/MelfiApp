@@ -1,17 +1,99 @@
-import { Text, View } from "react-native";
+import { router } from "expo-router";
+import { UserPlus } from "lucide-react-native";
+import { useMemo, useState } from "react";
+import { ScrollView, Text, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
-import { Badge } from "@/components/Badge";
+import { Avatar } from "@/components/Avatar";
+import { Emphasis } from "@/components/Emphasis";
+import { useTabBarInset } from "@/components/FloatingTabBar";
+import { IconButton } from "@/components/IconButton";
+import { ListRow } from "@/components/ListRow";
+import { SearchField } from "@/components/SearchField";
+import { clients, nextSessionFor, type Client } from "@/data/clients";
+import { type Session } from "@/data/sessions";
+import { describeDay } from "@/lib/dates";
+import { useSessions } from "@/state/sessions";
 import { space } from "@/theme";
+
+type ClientWithNext = { client: Client; next?: Session };
+
+function ClientGroup({ title, items }: { title: string; items: ClientWithNext[] }) {
+  if (items.length === 0) return null;
+
+  return (
+    <View className="mt-xxl">
+      <Text className="font-body text-caption uppercase tracking-wider text-ink-faint">{title}</Text>
+      <View className="mt-md overflow-hidden rounded-card border border-ink-line bg-white">
+        {items.map(({ client, next }, i) => {
+          const when = next ? `${describeDay(next.date)}, ${next.startsAt}` : undefined;
+          return (
+            <ListRow
+              key={client.id}
+              leading={<Avatar name={client.name} />}
+              title={client.name}
+              subtitle={when ?? `${client.sessionsSoFar} sessions so far`}
+              last={i === items.length - 1}
+              onPress={() => router.push(`/client/${client.id}`)}
+              accessibilityLabel={`${client.name}, ${when ? `next session ${when}` : "no session booked"}`}
+            />
+          );
+        })}
+      </View>
+    </View>
+  );
+}
 
 export default function ClientsScreen() {
   const insets = useSafeAreaInsets();
+  const tabBarInset = useTabBarInset();
+  const [query, setQuery] = useState("");
+
+  const { sessionsForWeek } = useSessions();
+  const sessions = useMemo(() => sessionsForWeek(new Date()), [sessionsForWeek]);
+  const withNext = useMemo(
+    () => clients.map((client) => ({ client, next: nextSessionFor(client, sessions) })),
+    [sessions],
+  );
+
+  const search = query.trim().toLowerCase();
+  const matches = withNext.filter(({ client }) => client.name.toLowerCase().includes(search));
+
+  const comingUp = matches
+    .filter((c) => c.next)
+    .sort((a, b) => `${a.next!.date} ${a.next!.startsAt}`.localeCompare(`${b.next!.date} ${b.next!.startsAt}`));
+  const notBooked = matches.filter((c) => !c.next).sort((a, b) => a.client.name.localeCompare(b.client.name));
 
   return (
-    <View className="flex-1 bg-paper px-xl" style={{ paddingTop: insets.top + space.xxl }}>
-      <Badge label="Coming soon" />
-      <Text className="mt-md font-display text-heading text-ink">Clients.</Text>
-      <Text className="mt-sm font-body text-lead text-ink-soft">Everyone you work with, here soon.</Text>
+    <View className="flex-1 bg-paper">
+      <ScrollView
+        keyboardShouldPersistTaps="handled"
+        contentContainerStyle={{ paddingTop: insets.top + space.lg, paddingBottom: tabBarInset }}
+      >
+        <View className="flex-row items-center justify-between gap-md px-xl">
+          <View className="flex-1">
+            <Text className="font-body text-caption uppercase tracking-wider text-ink-faint">Clients</Text>
+            <Text className="mt-xs font-display text-title text-ink">
+              <Emphasis>{clients.length}</Emphasis> people you support
+            </Text>
+          </View>
+          {/* TODO: open an add-client sheet once it exists */}
+          <IconButton icon={UserPlus} label="Add a client" />
+        </View>
+
+        <View className="mt-xl px-xl">
+          <SearchField value={query} onChange={setQuery} placeholder="Search clients" />
+
+          <ClientGroup title="Coming up" items={comingUp} />
+          <ClientGroup title="No session booked" items={notBooked} />
+
+          {matches.length === 0 && (
+            <Text className="mt-xxl text-center font-body text-body text-ink-muted">
+              No one called “{query.trim()}”.
+            </Text>
+          )}
+        </View>
+      </ScrollView>
     </View>
   );
 }

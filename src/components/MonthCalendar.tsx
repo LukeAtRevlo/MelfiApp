@@ -1,0 +1,112 @@
+import { ChevronLeft, ChevronRight } from "lucide-react-native";
+import { useState } from "react";
+import { Pressable, Text, View } from "react-native";
+
+import { WEEKDAY_NAMES } from "@/data/schedule";
+import { fromDateKey, toDateKey } from "@/lib/dates";
+import { colors } from "@/theme";
+
+type MonthCalendarProps = {
+  /** Earliest date that can be picked, "YYYY-MM-DD"; leave out to allow any date */
+  minDate?: string;
+  /** The month to open on, as any date in it; defaults to the selected date or today */
+  initialDate?: string;
+  /** Shown in ink, e.g. the day currently open */
+  selected?: string;
+  /** Dates to mark with a small dot, e.g. days that already have a one-off change */
+  marked?: Set<string>;
+  onSelect: (dateKey: string) => void;
+};
+
+const monthStart = (date: Date) => new Date(date.getFullYear(), date.getMonth(), 1);
+const addMonths = (date: Date, months: number) => new Date(date.getFullYear(), date.getMonth() + months, 1);
+
+/** A month at a time, Monday first. Today has a soft grey circle; the selected day is ink. */
+export function MonthCalendar({ minDate, initialDate, selected, marked = new Set(), onSelect }: MonthCalendarProps) {
+  const today = toDateKey(new Date());
+  const [month, setMonth] = useState(() => monthStart(fromDateKey(initialDate ?? selected ?? minDate ?? today)));
+
+  const leadingBlanks = (month.getDay() + 6) % 7;
+  const daysInMonth = new Date(month.getFullYear(), month.getMonth() + 1, 0).getDate();
+  const cells = [
+    ...Array.from({ length: leadingBlanks }, () => null),
+    ...Array.from({ length: daysInMonth }, (_, i) => new Date(month.getFullYear(), month.getMonth(), i + 1)),
+  ];
+  const canGoBack = !minDate || month > monthStart(fromDateKey(minDate));
+
+  return (
+    <View>
+      <View className="flex-row items-center justify-between">
+        <Pressable
+          onPress={() => setMonth(addMonths(month, -1))}
+          disabled={!canGoBack}
+          accessibilityRole="button"
+          accessibilityLabel="Previous month"
+          className={`h-11 w-11 items-center justify-center rounded-pill active:bg-ink-wash ${canGoBack ? "" : "opacity-30"}`}
+        >
+          <ChevronLeft color={colors.ink} size={22} strokeWidth={2} />
+        </Pressable>
+        <Text accessibilityRole="header" className="font-display text-lead text-ink">
+          {month.toLocaleDateString("en-GB", { month: "long", year: "numeric" })}
+        </Text>
+        <Pressable
+          onPress={() => setMonth(addMonths(month, 1))}
+          accessibilityRole="button"
+          accessibilityLabel="Next month"
+          className="h-11 w-11 items-center justify-center rounded-pill active:bg-ink-wash"
+        >
+          <ChevronRight color={colors.ink} size={22} strokeWidth={2} />
+        </Pressable>
+      </View>
+
+      <View className="mt-md flex-row" importantForAccessibility="no-hide-descendants">
+        {WEEKDAY_NAMES.map((name) => (
+          <Text key={name} className="w-[14.2857%] text-center font-body text-caption text-ink-faint">
+            {name.charAt(0)}
+          </Text>
+        ))}
+      </View>
+
+      <View className="mt-sm flex-row flex-wrap">
+        {cells.map((date, i) => {
+          if (!date) return <View key={`blank-${i}`} className="h-12 w-[14.2857%]" />;
+          const key = toDateKey(date);
+          const isDisabled = minDate !== undefined && key < minDate;
+          const isToday = key === today;
+          const isSelected = key === selected;
+          const isMarked = marked.has(key);
+          return (
+            <Pressable
+              key={key}
+              onPress={() => onSelect(key)}
+              disabled={isDisabled}
+              accessibilityRole="button"
+              accessibilityState={{ disabled: isDisabled, selected: isSelected }}
+              accessibilityLabel={`${isToday ? "Today, " : ""}${date.toLocaleDateString("en-GB", {
+                weekday: "long",
+                day: "numeric",
+                month: "long",
+              })}${isMarked ? ", already changed" : ""}`}
+              className="h-12 w-[14.2857%] items-center justify-center"
+            >
+              <View
+                className={`h-10 w-10 items-center justify-center rounded-pill ${
+                  isSelected ? "bg-ink" : isToday ? "bg-ink-line" : ""
+                } ${isDisabled || isSelected ? "" : "active:bg-ink-wash"}`}
+              >
+                <Text
+                  className={`font-body-bold text-body ${
+                    isSelected ? "text-paper" : isDisabled ? "text-ink-disabled" : "text-ink"
+                  }`}
+                >
+                  {date.getDate()}
+                </Text>
+              </View>
+              {isMarked && <View className="absolute bottom-0.5 h-1 w-1 rounded-pill bg-ink" />}
+            </Pressable>
+          );
+        })}
+      </View>
+    </View>
+  );
+}

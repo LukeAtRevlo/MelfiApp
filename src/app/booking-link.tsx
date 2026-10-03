@@ -1,0 +1,146 @@
+import { router, useLocalSearchParams } from "expo-router";
+import { Send } from "lucide-react-native";
+import { useState } from "react";
+import { ScrollView, Share, Text, View } from "react-native";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
+
+import { Button } from "@/components/Button";
+import { ChoiceChips, toggleChoice } from "@/components/ChoiceChips";
+import { ClientPicker } from "@/components/ClientPicker";
+import { FormSection } from "@/components/FormSection";
+import { clients, type Client } from "@/data/clients";
+import { hoursForDate } from "@/data/schedule";
+import { addDays, formatDuration, toDateKey } from "@/lib/dates";
+import { useProfile } from "@/state/profile";
+import { useSchedule } from "@/state/schedule";
+import { useSessions } from "@/state/sessions";
+import { space } from "@/theme";
+
+type DaysChoice = 7 | 14 | 28;
+
+const DAYS_OPTIONS: { value: DaysChoice; label: string }[] = [
+  { value: 7, label: "Next 7 days" },
+  { value: 14, label: "Next 2 weeks" },
+  { value: 28, label: "Next 4 weeks" },
+];
+
+// TODO: the server should issue link ids (long and unguessable) and host the booking page; this only works locally
+const newLinkId = () => `${Date.now().toString(36)}${Math.random().toString(36).slice(2, 10)}`;
+
+const plural = (count: number, word: string) => `${count} ${word}${count === 1 ? "" : "s"}`;
+
+/**
+ * Screen: send a client a magic link to book one of the times on offer.
+ * Narrow what's offered by kind of session, place (e.g. only in person) and how far ahead.
+ * Privacy: the link carries only an id, and the booking page shows nothing personal until the
+ * client has entered a one-time code. The share message never includes client details.
+ */
+export default function BookingLinkScreen() {
+  const params = useLocalSearchParams<{ clientId?: string }>();
+  const insets = useSafeAreaInsets();
+  const { schedule } = useSchedule();
+  const { displayName } = useProfile();
+  const { freeTimesOn, addLink } = useSessions();
+  const now = new Date();
+
+  const [client, setClient] = useState<Client | undefined>(() => clients.find((c) => c.id === params.clientId));
+  const [typeIds, setTypeIds] = useState([schedule.sessionTypes[0].id]);
+  const [placeIds, setPlaceIds] = useState(() => schedule.places.map((p) => p.id));
+  const [daysChoice, setDaysChoice] = useState<DaysChoice>(14);
+
+  const offeredTypes = schedule.sessionTypes.filter((t) => typeIds.includes(t.id));
+  const shortest = Math.min(...offeredTypes.map((t) => t.minutes));
+
+  // Days on offer: the working days in the range
+  const dates = Array.from({ length: daysChoice }, (_, i) => toDateKey(addDays(now, i))).filter(
+    (d) => hoursForDate(schedule, d).length > 0,
+  );
+  const freeByDate = dates.map((d) => freeTimesOn(d, shortest).length);
+  const freeTimes = freeByDate.reduce((sum, n) => sum + n, 0);
+  const freeDays = freeByDate.filter((n) => n > 0).length;
+
+  const firstName = client?.name.split(" ")[0];
+  const canShare = !!client && freeTimes > 0;
+
+  const share = async () => {
+    if (!client) return;
+    const id = newLinkId();
+    const url = `https://melfi.app/b/${id}`;
+    const from = displayName.trim() || "Your therapist";
+    const result = await Share.share({ message: `${from} has shared some times for you to book a session: ${url}` });
+    if (result.action !== Share.sharedAction) return;
+
+    addLink({
+      id,
+      clientId: client.id,
+      sessionTypeIds: typeIds,
+      placeIds,
+      dates: dates.filter((_, i) => freeByDate[i] > 0),
+      createdAt: new Date().toISOString(),
+    });
+    router.back();
+  };
+
+  return (
+    <View className="flex-1 bg-paper">
+      <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={{ paddingBottom: space.xxl }}>
+        <FormSection title="Client">
+          <View className="px-xl">
+            <ClientPicker value={client} onChange={setClient} />
+          </View>
+        </FormSection>
+
+        {schedule.sessionTypes.length > 1 && (
+          <FormSection title="Sessions to offer">
+            <View className="px-xl">
+              <ChoiceChips
+                label="Sessions to offer"
+                multiple
+                options={schedule.sessionTypes.map((t) => ({ value: t.id, label: `${t.name}, ${formatDuration(t.minutes)}` }))}
+                selected={typeIds}
+                onPress={(id) => setTypeIds((current) => toggleChoice(current, id))}
+              />
+            </View>
+          </FormSection>
+        )}
+
+        <FormSection title="Places to offer">
+          <View className="px-xl">
+            <ChoiceChips
+              label="Places to offer"
+              multiple
+              options={schedule.places.map((p) => ({ value: p.id, label: p.name }))}
+              selected={placeIds}
+              onPress={(id) => setPlaceIds((current) => toggleChoice(current, id))}
+            />
+          </View>
+        </FormSection>
+
+        <FormSection title="Days to offer">
+          <View className="px-xl">
+            <ChoiceChips label="Days to offer" options={DAYS_OPTIONS} selected={[daysChoice]} onPress={setDaysChoice} />
+          </View>
+        </FormSection>
+
+        <View className="mt-xxl px-xl">
+          <Text accessibilityLiveRegion="polite" className="font-body text-body text-ink-soft">
+            {freeTimes > 0
+              ? `${firstName ?? "Your client"} will see ${plural(freeTimes, "free time")} across ${plural(freeDays, "day")}, and can pick one.`
+              : "There's no free time on those days yet. Could you offer more days, or open more hours in Schedule?"}
+          </Text>
+        </View>
+      </ScrollView>
+
+      <View className="border-t border-ink-line bg-paper px-xl pt-lg" style={{ paddingBottom: insets.bottom + space.lg }}>
+        <Button
+          label={client ? `Share link with ${firstName}` : "Choose a client"}
+          variant="dark"
+          icon={Send}
+          fullWidth
+          disabled={!canShare}
+          onPress={share}
+        />
+      </View>
+    </View>
+  );
+}

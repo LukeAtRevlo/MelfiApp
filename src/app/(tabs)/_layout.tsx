@@ -1,4 +1,4 @@
-import { Tabs } from "expo-router";
+import { router, Tabs } from "expo-router";
 import { CalendarDays, Sun, Users } from "lucide-react-native";
 
 import { FloatingTabBar } from "@/components/FloatingTabBar";
@@ -10,8 +10,7 @@ export default function TabLayout() {
       tabBar={(props) => (
         <FloatingTabBar
           {...props}
-          // TODO: open the new session screen once it exists
-          onNewSession={undefined}
+          onNewSession={() => router.push("/new-session")}
         />
       )}
       screenOptions={{

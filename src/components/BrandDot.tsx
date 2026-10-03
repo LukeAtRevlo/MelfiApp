@@ -16,3 +16,12 @@ export function BrandDot({ size, style }: BrandDotProps) {
     </Svg>
   );
 }
+
+/** The brand dot turned into a heart, for rare moments of delight (first run, first booking). */
+export function BrandHeart({ size, style }: BrandDotProps) {
+  return (
+    <Svg width={size} height={size} viewBox={brandPaths.heart.viewBox} style={style}>
+      <Path d={brandPaths.heart.d} fill={colors.yellow} />
+    </Svg>
+  );
+}

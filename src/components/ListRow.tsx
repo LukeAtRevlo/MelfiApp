@@ -1,9 +1,12 @@
 import { ChevronRight } from "lucide-react-native";
+import type { ReactNode } from "react";
 import { Pressable, Text, View } from "react-native";
 
 import { colors } from "@/theme";
 
 type ListRowProps = {
+  /** Shown before the text, e.g. an avatar or icon */
+  leading?: ReactNode;
   title: string;
   subtitle?: string;
   /** Short value on the right, e.g. "7h" */
@@ -17,7 +20,7 @@ type ListRowProps = {
 };
 
 /** A tappable row in a grouped list: bold title, caption underneath, value and chevron on the right. */
-export function ListRow({ title, subtitle, value, onPress, muted, last, accessibilityLabel }: ListRowProps) {
+export function ListRow({ leading, title, subtitle, value, onPress, muted, last, accessibilityLabel }: ListRowProps) {
   return (
     <Pressable
       onPress={onPress}
@@ -27,6 +30,7 @@ export function ListRow({ title, subtitle, value, onPress, muted, last, accessib
         last ? "" : "border-b border-ink-line"
       }`}
     >
+      {leading}
       <View className="flex-1">
         <Text className={`font-body-bold text-body ${muted ? "text-ink-faint" : "text-ink"}`}>{title}</Text>
         {subtitle && <Text className="mt-0.5 font-body text-caption text-ink-muted">{subtitle}</Text>}
