@@ -1,22 +1,25 @@
 import { router } from "expo-router";
 import { CalendarDays, CalendarSearch, ChevronRight, Clock, Settings, X } from "lucide-react-native";
-import { useCallback } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { Pressable, ScrollView, Text, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { Badge } from "@/components/Badge";
 import { Button } from "@/components/Button";
 import { Emphasis } from "@/components/Emphasis";
+import { FadeIn, directionBetween, type FadeDirection } from "@/components/FadeIn";
 import { useTabBarInset } from "@/components/FloatingTabBar";
 import { IconButton } from "@/components/IconButton";
 import { InsightCard } from "@/components/InsightCard";
 import { ScheduleNotice } from "@/components/ScheduleNotice";
+import { SessionsGate } from "@/components/SessionsGate";
+import { TextLink } from "@/components/TextLink";
 import { SessionTimeline } from "@/components/SessionTimeline";
 import { WeekStrip } from "@/components/WeekStrip";
 import { getExternalEventsForWeek } from "@/data/externalEvents";
 import { describeHours, hoursForDate, isChanged } from "@/data/schedule";
 import { countByDate, sortByStartTime } from "@/data/sessions";
-import { fromDateKey, startOfWeek, toDateKey, weekDays } from "@/lib/dates";
+import { addDays, fromDateKey, startOfWeek, toDateKey, weekDays } from "@/lib/dates";
 import { getWeekInsight } from "@/lib/insights";
 import { useCalendars } from "@/state/calendars";
 import { useProfile } from "@/state/profile";
@@ -37,7 +40,19 @@ export default function TodayScreen() {
   const now = new Date();
   const today = toDateKey(now);
   const { viewDate: selectedDate, setViewDate: setSelectedDate } = useViewDate();
-  const { sessionsForWeek } = useSessions();
+  // Which way the date last moved, so the day slides in from that side (later dates from the right)
+  const [dateMove, setDateMove] = useState<{ date: string; direction: FadeDirection }>({
+    date: selectedDate,
+    direction: "none",
+  });
+  if (dateMove.date !== selectedDate) {
+    setDateMove({ date: selectedDate, direction: directionBetween(dateMove.date, selectedDate) });
+  }
+  const { sessionsForWeek, weekStatus, requestWeeks } = useSessions();
+  useEffect(() => {
+    const day = fromDateKey(selectedDate);
+    requestWeeks([addDays(day, -7), day, addDays(day, 7)]);
+  }, [selectedDate, requestWeeks]);
   const countsForWeek = useCallback((monday: Date) => countByDate(sessionsForWeek(monday)), [sessionsForWeek]);
 
   // The week on screen, which can be any week; the insight always looks at this week
@@ -51,6 +66,8 @@ export default function TodayScreen() {
     connections.map((c) => c.provider),
   );
 
+  // Written from this week's sessions, so only once they've arrived
+  const insightReady = weekStatus(now) === "loaded";
   const insight = getWeekInsight(weekDays(now), countByDate(sessionsForWeek(now)), dailyCapacity);
 
   const weekLabel = isThisWeek ? "This week" : `${shortDate(days[0])} – ${shortDate(days[6])}`;
@@ -110,7 +127,9 @@ export default function TodayScreen() {
         <Text accessibilityLiveRegion="polite" className="font-body-bold text-body text-ink">
           {weekLabel}
         </Text>
-        {!isToday && <Button label="Today" variant="quiet" onPress={() => setSelectedDate(today)} />}
+        {!isToday && (
+          <TextLink label="Back to today" onPress={() => setSelectedDate(today)} accessibilityHint="Shows today's sessions" />
+        )}
       </View>
 
       <View className="mt-sm">
@@ -123,7 +142,7 @@ export default function TodayScreen() {
         />
       </View>
       {/* About this week, so only shown while it's on screen. Can be switched off in Settings → Insights */}
-      {showInsights && isThisWeek && (
+      {showInsights && isThisWeek && insightReady && (
         <View className="mt-xxl px-xl">
           <InsightCard
             label={insight.label}
@@ -139,7 +158,7 @@ export default function TodayScreen() {
 
       {/* Shown once, until a calendar is connected or the card is dismissed */}
       {showCalendarPrompt && (
-        <View className={`mx-xl rounded-card border border-ink-line bg-white p-lg ${showInsights && isThisWeek ? "mt-md" : "mt-xxl"}`}>
+        <View className={`mx-xl rounded-card border border-ink-line bg-white p-lg ${showInsights && isThisWeek && insightReady ? "mt-md" : "mt-xxl"}`}>
           <View className="flex-row items-start gap-md">
             <CalendarDays color={colors.ink} size={20} strokeWidth={2} />
             <Text className="flex-1 font-body text-body text-ink">
@@ -161,7 +180,12 @@ export default function TodayScreen() {
         </View>
       )}
 
-      <View className="mt-xxxl px-xl">
+      {/* Slides in again whenever another date is picked; the session cards then follow one by one */}
+      <FadeIn
+        trigger={selectedDate}
+        direction={dateMove.direction}
+        style={{ marginTop: space.xxxl, paddingHorizontal: space.xl }}
+      >
         {/* The header already names today, so only label other days */}
         {!isToday && (
           <Text className="mb-sm font-body text-caption uppercase tracking-wider text-ink-faint">
@@ -169,48 +193,50 @@ export default function TodayScreen() {
           </Text>
         )}
 
-        {sessions.length === 0 ? (
-          <Text className="font-display text-heading text-ink">
-            A <Emphasis>clear</Emphasis> day.
-          </Text>
-        ) : (
-          <Text className="font-display text-heading text-ink">
-            <Emphasis>{sessions.length}</Emphasis>{" "}
-            {sessions.length === 1 ? "session" : "sessions"} {when}.
-          </Text>
-        )}
+        <SessionsGate date={selectedDate}>
+          {sessions.length === 0 ? (
+            <Text className="font-display text-heading text-ink">
+              A <Emphasis>clear</Emphasis> day.
+            </Text>
+          ) : (
+            <Text className="font-display text-heading text-ink">
+              <Emphasis>{sessions.length}</Emphasis>{" "}
+              {sessions.length === 1 ? "session" : "sessions"} {when}.
+            </Text>
+          )}
 
-        {/* This day's working hours, with a shortcut to change just this date. Hidden until the real hours
-            have loaded; the notice at the top explains if they can't */}
-        {scheduleLoaded && (
-          <Pressable
-            onPress={() => router.push(`/date/${selectedDate}`)}
-            disabled={!canChangeDay}
-            accessibilityRole="button"
-            accessibilityLabel={`Working hours ${when}: ${hoursText}${dayChanged ? ", changed" : ""}`}
-            accessibilityHint={canChangeDay ? "Change the hours for this day only" : undefined}
-            className="mt-md min-h-11 flex-row flex-wrap items-center gap-sm self-start active:opacity-60"
-          >
-            <Clock color={colors.inkMuted} size={16} strokeWidth={2} />
-            <Text className="font-body text-body text-ink-muted">{hoursText}</Text>
-            {dayChanged && <Badge label="Changed" tone="emphasis" />}
-            {canChangeDay && (
-              <View className="flex-row items-center">
-                <Text className="font-body-bold text-body text-ink">Change</Text>
-                <ChevronRight color={colors.ink} size={16} strokeWidth={2.25} />
-              </View>
-            )}
-          </Pressable>
-        )}
+          {/* This day's working hours, with a shortcut to change just this date. Hidden until the real hours
+              have loaded; the notice at the top explains if they can't */}
+          {scheduleLoaded && (
+            <Pressable
+              onPress={() => router.push(`/date/${selectedDate}`)}
+              disabled={!canChangeDay}
+              accessibilityRole="button"
+              accessibilityLabel={`Working hours ${when}: ${hoursText}${dayChanged ? ", changed" : ""}`}
+              accessibilityHint={canChangeDay ? "Change the hours for this day only" : undefined}
+              className="mt-md min-h-11 flex-row flex-wrap items-center gap-sm self-start active:opacity-60"
+            >
+              <Clock color={colors.inkMuted} size={16} strokeWidth={2} />
+              <Text className="font-body text-body text-ink-muted">{hoursText}</Text>
+              {dayChanged && <Badge label="Changed" tone="emphasis" />}
+              {canChangeDay && (
+                <View className="flex-row items-center">
+                  <Text className="font-body-bold text-body text-ink">Change</Text>
+                  <ChevronRight color={colors.ink} size={16} strokeWidth={2.25} />
+                </View>
+              )}
+            </Pressable>
+          )}
 
-        <View className="mt-xxxl">
-          <SessionTimeline
-            sessions={sessions}
-            events={events}
-            nextSessionId={nextSession?.id}
-          />
-        </View>
-      </View>
+          <View className="mt-xxxl">
+            <SessionTimeline
+              sessions={sessions}
+              events={events}
+              nextSessionId={nextSession?.id}
+            />
+          </View>
+        </SessionsGate>
+      </FadeIn>
     </ScrollView>
   );
 }

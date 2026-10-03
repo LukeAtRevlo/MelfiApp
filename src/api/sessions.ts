@@ -1,0 +1,34 @@
+// /sessions: booked appointments at exact times. Sessions can't overlap (409), unless one is cancelled.
+// There's no DELETE: cancel with PATCH so the history is kept.
+// Times come back in UTC ("…Z"); send them with an offset, e.g. from Date.toISOString().
+
+import type { ApiClient } from "@/api/client";
+
+export type ApiSessionStatus = "BOOKED" | "COMPLETED" | "CANCELLED" | "NO_SHOW";
+
+export type ApiSession = {
+  id: string;
+  clientId: string;
+  locationId: string;
+  startDateTime: string;
+  endDateTime: string;
+  status: ApiSessionStatus;
+};
+
+export type NewSession = { clientId: string; locationId: string; startDateTime: string; endDateTime: string };
+
+export type SessionUpdate = Partial<Pick<ApiSession, "locationId" | "startDateTime" | "endDateTime" | "status">>;
+
+/**
+ * Sessions on these calendar dates (both included, at most 92 days), cancelled ones too.
+ * `timeZone` (IANA, e.g. "Europe/London") decides where each day starts and ends.
+ */
+export const getSessions = (api: ApiClient, from: string, to: string, timeZone: string) =>
+  api.get<ApiSession[]>(`/sessions?from=${from}&to=${to}&timeZone=${encodeURIComponent(timeZone)}`);
+
+/** 409 if the time overlaps another session */
+export const createSession = (api: ApiClient, session: NewSession) => api.post<ApiSession>("/sessions", session);
+
+/** To move, send both start and end. 409 if the new time overlaps another session */
+export const updateSession = (api: ApiClient, id: string, change: SessionUpdate) =>
+  api.patch<ApiSession>(`/sessions/${id}`, change);

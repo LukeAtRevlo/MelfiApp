@@ -6,7 +6,10 @@ import { SheetScreen } from "@/components/SheetScreen";
 import { toDateKey } from "@/lib/dates";
 import { useSchedule } from "@/state/schedule";
 
-/** Sheet: choose the date to change, then swap to that date's sheet. */
+/**
+ * Sheet: choose the date to change. That date's sheet opens on top (swapping one sheet for another in
+ * place isn't reliable on iOS), and its Done closes both.
+ */
 export default function PickDateSheet() {
   const { schedule } = useSchedule();
   const changed = new Set(Object.keys(schedule.overrides));
@@ -19,7 +22,7 @@ export default function PickDateSheet() {
       <MonthCalendar
         minDate={toDateKey(new Date())}
         marked={changed}
-        onSelect={(date) => router.replace(`/date/${date}`)}
+        onSelect={(date) => router.push({ pathname: "/date/[date]", params: { date, from: "pick-date" } })}
       />
     </SheetScreen>
   );

@@ -107,10 +107,8 @@ function AppStack() {
         <Stack.Screen name="hours" options={{ ...sheet, gestureEnabled: false }} />
         <Stack.Screen name="daily-limit" options={sheet} />
         <Stack.Screen name="buffer" options={sheet} />
-        <Stack.Screen name="session-types" options={sheet} />
         <Stack.Screen name="session-type/[id]" options={sheet} />
         <Stack.Screen name="cancellation" options={sheet} />
-        <Stack.Screen name="places" options={sheet} />
         <Stack.Screen name="place/[id]" options={sheet} />
         <Stack.Screen name="new-session" options={sheet} />
         <Stack.Screen name="book" options={form("Book a session")} />

@@ -1,10 +1,15 @@
 import { router, Tabs } from "expo-router";
 import { CalendarDays, Sun, Users } from "lucide-react-native";
+import { Easing } from "react-native";
+import { useReducedMotion } from "react-native-reanimated";
 
 import { FloatingTabBar } from "@/components/FloatingTabBar";
-import { colors } from "@/theme";
+import { colors, motion } from "@/theme";
 
 export default function TabLayout() {
+  // Tabs cross-fade natively, so the new tab never flashes in before fading (DESIGN.md: pages and tabs)
+  const reduceMotion = useReducedMotion();
+
   return (
     <Tabs
       tabBar={(props) => (
@@ -16,6 +21,11 @@ export default function TabLayout() {
       screenOptions={{
         headerShown: false,
         sceneStyle: { backgroundColor: colors.paper },
+        animation: reduceMotion ? "none" : "fade",
+        transitionSpec: {
+          animation: "timing",
+          config: { duration: motion.duration.ui, easing: Easing.bezier(...motion.easeOut) },
+        },
       }}
     >
       <Tabs.Screen

@@ -115,9 +115,17 @@ export const motion = {
 		ui: 300,
 		entrance: 850,
 		stagger: 120,
+		/** Pages and tabs you return to often, and content swapping in place (a new date) */
+		page: 400,
 	},
 	/** Distance elements rise as they fade in */
 	rise: 20,
+	/** A smaller rise for page and tab changes, so frequent moves stay calm */
+	pageRise: 8,
+	/** How far content slides in from the side when moving forward or back (another date) */
+	slide: 24,
+	/** Staggered lists stop adding delay after this many items, so long lists don't keep you waiting */
+	staggerLimit: 6,
 } as const;
 
 /** Yellow marker highlight: the band covers the lower 45% of the line. */

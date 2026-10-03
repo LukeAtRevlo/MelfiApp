@@ -11,7 +11,7 @@ import { ClientPicker } from "@/components/ClientPicker";
 import { FormSection } from "@/components/FormSection";
 import { ScheduleGate } from "@/components/ScheduleGate";
 import { hoursForDate } from "@/data/schedule";
-import { addDays, formatDuration, toDateKey } from "@/lib/dates";
+import { addDays, formatDuration, fromDateKey, toDateKey } from "@/lib/dates";
 import { useProfile } from "@/state/profile";
 import { useClients } from "@/state/clients";
 import { useSchedule } from "@/state/schedule";
@@ -42,7 +42,7 @@ export default function BookingLinkScreen() {
   const insets = useSafeAreaInsets();
   const { schedule, loaded } = useSchedule();
   const { displayName } = useProfile();
-  const { freeTimesOn, addLink } = useSessions();
+  const { freeTimesOn, addLink, weekStatus } = useSessions();
   const now = new Date();
 
   const { clientById } = useClients();
@@ -62,12 +62,14 @@ export default function BookingLinkScreen() {
     (d) => hoursForDate(schedule, d).length > 0,
   );
   const freeByDate = dates.map((d) => freeTimesOn(d, shortest).length);
+  // Free times count booked sessions, so they're only right once those weeks have arrived
+  const sessionsReady = dates.every((d) => weekStatus(fromDateKey(d)) === "loaded");
   const freeTimes = freeByDate.reduce((sum, n) => sum + n, 0);
   const freeDays = freeByDate.filter((n) => n > 0).length;
 
   const firstName = client?.name.split(" ")[0];
   // Free times come from the real hours, so nothing is offered until they've loaded
-  const canShare = loaded && !!client && placeIds.length > 0 && freeTimes > 0;
+  const canShare = loaded && sessionsReady && !!client && placeIds.length > 0 && freeTimes > 0;
 
   const share = async () => {
     if (!client) return;
@@ -136,7 +138,9 @@ export default function BookingLinkScreen() {
         <View className="mt-xxl px-xl">
           <ScheduleGate>
             <Text accessibilityLiveRegion="polite" className="font-body text-body text-ink-soft">
-              {freeTimes > 0
+              {!sessionsReady
+                ? "Checking your free times…"
+                : freeTimes > 0
                 ? `${firstName ?? "Your client"} will see ${plural(freeTimes, "free time")} across ${plural(freeDays, "day")}, and can pick one.`
                 : "There's no free time on those days yet. Could you offer more days, or open more hours in Schedule?"}
             </Text>

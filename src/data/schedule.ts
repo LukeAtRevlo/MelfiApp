@@ -3,7 +3,7 @@
 // Also the booking rules clients see: the kinds of session offered and how late they can cancel.
 // Times are minutes since midnight, which keeps comparisons and arithmetic simple.
 
-import { formatDuration, formatTime, fromDateKey } from "@/lib/dates";
+import { formatTime, fromDateKey } from "@/lib/dates";
 
 export type TimeSlot = { start: number; end: number };
 
@@ -72,10 +72,6 @@ export const TIME_OPTIONS = Array.from(
 /** Length of the usual session, which daily planning is based on */
 export const usualSessionLength = (schedule: WeeklySchedule) => schedule.sessionTypes[0]?.minutes ?? 50;
 
-/** "Session, 50 min · First consultation, 1h" */
-export const describeSessionTypes = (types: SessionType[]) =>
-  types.map((type) => `${type.name}, ${formatDuration(type.minutes)}`).join(" · ");
-
 /** "Up to 24 hours before" */
 export const describeCancellation = (hours: number) =>
   hours === 0 ? "Any time before the session" : `Up to ${hours} hours before`;
@@ -103,10 +99,6 @@ export function withUsualSessionType(schedule: WeeklySchedule, id: string): Week
   if (!type) return schedule;
   return { ...schedule, sessionTypes: [type, ...schedule.sessionTypes.filter((t) => t.id !== id)] };
 }
-
-/** "Your practice · Video call" */
-export const describePlaces = (places: Place[]) =>
-  places.length ? places.map((place) => place.name).join(" · ") : "Add where you see clients";
 
 export function totalMinutes(slots: TimeSlot[]) {
   return slots.reduce((sum, slot) => sum + slot.end - slot.start, 0);

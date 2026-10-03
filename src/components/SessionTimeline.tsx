@@ -1,12 +1,14 @@
 import { CalendarDays, Check, MapPin, Video } from "lucide-react-native";
 import { Text, View } from "react-native";
+import Animated from "react-native-reanimated";
 
 import { Badge } from "@/components/Badge";
+import { staggeredEntering } from "@/components/FadeIn";
 import type { ExternalEvent } from "@/data/externalEvents";
 import { describeLocation, type Session } from "@/data/sessions";
 import { minutesSinceMidnight, toDateKey } from "@/lib/dates";
 import { PROVIDER_NAMES } from "@/state/calendars";
-import { colors, shadows } from "@/theme";
+import { colors, shadows, space } from "@/theme";
 
 type SessionTimelineProps = {
   sessions: Session[];
@@ -28,7 +30,9 @@ function TimeColumn({ time, detail, faded }: { time: string; detail: string; fad
 }
 
 function SessionRow({ session, isNext }: { session: Session; isNext: boolean }) {
-  const isCompleted = session.status === "completed";
+  // Finished either way: attended (Done) or not ("Did not attend"); both sink into the grey card
+  const isCompleted = session.status !== "upcoming";
+  const isNoShow = session.status === "no-show";
   const where = describeLocation(session.location);
   const LocationIcon = session.location.kind === "remote" ? Video : MapPin;
 
@@ -39,7 +43,7 @@ function SessionRow({ session, isNext }: { session: Session; isNext: boolean }) 
         `${session.clientName} at ${session.startsAt}`,
         `${session.durationMinutes} minutes`,
         where,
-        isCompleted ? "done" : isNext ? "up next" : undefined,
+        isNoShow ? "did not attend" : isCompleted ? "done" : isNext ? "up next" : undefined,
       ]
         .filter(Boolean)
         .join(", ")}
@@ -56,7 +60,8 @@ function SessionRow({ session, isNext }: { session: Session; isNext: boolean }) 
             {session.clientName}
           </Text>
           {isNext && <Badge label="Up next" tone="emphasis" />}
-          {isCompleted && (
+          {isNoShow && <Text className="font-body-bold text-caption text-ink-soft">Did not attend</Text>}
+          {isCompleted && !isNoShow && (
             <View className="flex-row items-center gap-xs">
               <Text className="font-body-bold text-caption text-ink-soft">Done</Text>
               <View className="h-6 w-6 items-center justify-center rounded-pill bg-ink">
@@ -125,7 +130,7 @@ export function SessionTimeline({ sessions, events = [], nextSessionId, now = ne
     ...sessions.map((session) => ({
       kind: "session" as const,
       at: session.startsAt,
-      done: session.status === "completed",
+      done: session.status !== "upcoming",
       session,
     })),
     ...events.map((event) => ({ kind: "event" as const, at: event.startsAt, done: eventIsOver(event), event })),
@@ -135,24 +140,31 @@ export function SessionTimeline({ sessions, events = [], nextSessionId, now = ne
   const earlier = items.filter((item) => item.done);
   const keyOf = (item: Item) => (item.kind === "session" ? item.session.id : item.event.id);
 
+  const hasEarlierLabel = comingUp.length > 0 && earlier.length > 0;
+  // Each row rises in a moment after the one before, one beat after the day's summary above
+  const enter = (order: number) => staggeredEntering(order, 1);
+
   return (
     <View className="gap-md">
-      {comingUp.map((item) => (
-        <TimelineItem key={keyOf(item)} item={item} nextSessionId={nextSessionId} />
+      {comingUp.map((item, i) => (
+        <Animated.View key={keyOf(item)} entering={enter(i)}>
+          <TimelineItem item={item} nextSessionId={nextSessionId} />
+        </Animated.View>
       ))}
 
       {/* Only labelled when it follows sessions still to come, i.e. partway through today */}
-      {comingUp.length > 0 && earlier.length > 0 && (
-        <Text
-          accessibilityRole="header"
-          className="mt-lg font-body text-caption uppercase tracking-wider text-ink-faint"
-        >
-          Earlier today
-        </Text>
+      {hasEarlierLabel && (
+        <Animated.View entering={enter(comingUp.length)} style={{ marginTop: space.lg }}>
+          <Text accessibilityRole="header" className="font-body text-caption uppercase tracking-wider text-ink-faint">
+            Earlier today
+          </Text>
+        </Animated.View>
       )}
 
-      {earlier.map((item) => (
-        <TimelineItem key={keyOf(item)} item={item} />
+      {earlier.map((item, i) => (
+        <Animated.View key={keyOf(item)} entering={enter(comingUp.length + (hasEarlierLabel ? 1 : 0) + i)}>
+          <TimelineItem item={item} />
+        </Animated.View>
       ))}
     </View>
   );

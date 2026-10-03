@@ -1,16 +1,14 @@
 import { useClerk, useUser } from "@clerk/expo";
 import { router } from "expo-router";
-import { CalendarClock, CalendarDays, Clock, MapPin, LogOut, Timer, UserRound } from "lucide-react-native";
+import { CalendarDays, LogOut, UserRound } from "lucide-react-native";
 import { ScrollView, Text, View } from "react-native";
 
 import { Button } from "@/components/Button";
 import { ListRow } from "@/components/ListRow";
 import { ToggleRow } from "@/components/ToggleRow";
-import { describeCancellation, describePlaces, describeSessionTypes } from "@/data/schedule";
-import { describeConnected, useCalendars } from "@/state/calendars";
 import { useAccountOnboarded } from "@/lib/auth";
+import { describeConnected, useCalendars } from "@/state/calendars";
 import { useProfile } from "@/state/profile";
-import { useSchedule } from "@/state/schedule";
 import { colors, space } from "@/theme";
 
 export default function SettingsScreen() {
@@ -20,7 +18,6 @@ export default function SettingsScreen() {
   const { user } = useUser();
   const { setOnboarded } = useAccountOnboarded();
   const email = user?.primaryEmailAddress?.emailAddress;
-  const { schedule } = useSchedule();
 
   return (
     <ScrollView className="flex-1 bg-paper" contentContainerStyle={{ padding: space.xl }}>
@@ -36,35 +33,6 @@ export default function SettingsScreen() {
           title="Calendars"
           subtitle={connections.length ? `${describeConnected(connections)} · Synced` : "Not connected"}
           onPress={() => router.push("/settings/calendars")}
-        />
-        <ListRow
-          leading={<Clock color={colors.inkMuted} size={20} strokeWidth={2} />}
-          title="Working hours"
-          subtitle="Hours, daily limit and buffer"
-          onPress={() => router.navigate("/schedule")}
-          last
-        />
-      </View>
-
-      <Text className="mb-md mt-xxl font-body text-caption uppercase tracking-wider text-ink-faint">Booking</Text>
-      <View className="overflow-hidden rounded-card border border-ink-line bg-white">
-        <ListRow
-          leading={<Timer color={colors.inkMuted} size={20} strokeWidth={2} />}
-          title="Session types"
-          subtitle={describeSessionTypes(schedule.sessionTypes)}
-          onPress={() => router.push("/session-types")}
-        />
-        <ListRow
-          leading={<MapPin color={colors.inkMuted} size={20} strokeWidth={2} />}
-          title="Places"
-          subtitle={describePlaces(schedule.places)}
-          onPress={() => router.push("/places")}
-        />
-        <ListRow
-          leading={<CalendarClock color={colors.inkMuted} size={20} strokeWidth={2} />}
-          title="Cancellation notice"
-          subtitle={describeCancellation(schedule.cancellationHours)}
-          onPress={() => router.push("/cancellation")}
           last
         />
       </View>

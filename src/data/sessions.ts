@@ -1,12 +1,13 @@
-// Sessions in the diary. Until the backend has /sessions, they're booked and kept on the phone
-// (see state/sessions.tsx). Sessions that have already ended are marked completed.
+// Sessions in the diary, as the app shows them. They come from the backend's /sessions
+// (see state/sessions.tsx). A booked session that has ended counts as completed.
 
 import { minutesSinceMidnight, toDateKey } from "@/lib/dates";
 
 export type SessionLocation =
   { kind: "remote" } | { kind: "in-person"; place: string };
 
-export type SessionStatus = "upcoming" | "completed";
+/** "no-show" is a session the client didn't attend. Cancelled sessions aren't shown at all */
+export type SessionStatus = "upcoming" | "completed" | "no-show";
 
 export type Session = {
   id: string;
@@ -20,8 +21,8 @@ export type Session = {
   durationMinutes: number;
   location: SessionLocation;
   status: SessionStatus;
-  /** The session type booked */
-  sessionTypeId?: string;
+  /** The place's id, for moving it or offering it again */
+  placeId: string;
 };
 
 /** Completed once it has ended, otherwise upcoming. */

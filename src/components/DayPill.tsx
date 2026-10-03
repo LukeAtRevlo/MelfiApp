@@ -28,7 +28,10 @@ export function DayPill({ initial, value, selected, highlighted, onPress, access
       accessibilityLabel={accessibilityLabel}
       className={`flex-1 items-center ${disabled ? "opacity-40" : ""}`}
     >
+      {/* Kept as a real native view (collapsable={false}): with no background yet, React Native would
+          flatten it away, and when selecting the day gives it one, it reappears without its round ends */}
       <View
+        collapsable={false}
         className={`w-11 items-center rounded-pill py-md ${
           selected ? "bg-ink" : highlighted ? "bg-ink-line" : ""
         }`}

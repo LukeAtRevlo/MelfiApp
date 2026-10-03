@@ -29,7 +29,8 @@ export function ChoiceChips<T extends string | number>({ options, selected, onPr
             accessibilityState={{ checked: isSelected }}
             accessibilityLabel={option.accessibilityLabel}
             className={`min-h-11 justify-center rounded-pill px-lg ${
-              isSelected ? "bg-ink" : "border border-ink-line bg-white active:bg-ink-wash"
+              // Both states keep a press style: NativeWind loses styles when one is added or removed
+              isSelected ? "bg-ink active:bg-ink-soft" : "border border-ink-line bg-white active:bg-ink-wash"
             }`}
           >
             <Text className={`font-body-bold text-body ${isSelected ? "text-paper" : "text-ink"}`}>{option.label}</Text>

@@ -2,7 +2,7 @@ import { useAuth } from "@clerk/expo";
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 
 import { ApiError, useApi, type ApiClient } from "@/api/client";
-import { createLocation, getLocations } from "@/api/locations";
+import { createPlace, deletePlace, getPlaces, updatePlace, type PlaceUpdate } from "@/api/places";
 import { createOverride, deleteOverride, getOverrides, getSchedule, putSchedule } from "@/api/schedule";
 import { defaultSchedule, type Place, type WeeklySchedule } from "@/data/schedule";
 import { addDays, toDateKey } from "@/lib/dates";
@@ -44,7 +44,14 @@ type Saved = { hasSchedule: boolean; days: string; overrides: Record<string, { i
 
 type LoadStatus = "idle" | "loading" | "loaded" | "failed";
 
-type AccountState = { owner?: string; status: LoadStatus; server?: ServerPart; problem?: ScheduleProblem };
+type AccountState = {
+  owner?: string;
+  status: LoadStatus;
+  server?: ServerPart;
+  /** Removed places, kept so past sessions can still say where they were */
+  archived?: Place[];
+  problem?: ScheduleProblem;
+};
 
 const idle: AccountState = { status: "idle" };
 const loading: AccountState = { status: "loading" };
@@ -65,9 +72,9 @@ const NEEDS_PLACE: ScheduleProblem = {
 const problem = (message: string): ScheduleProblem => ({ message, fix: "retry" });
 
 /** The server's places, week and one-off changes, plus a record of them to compare later edits with */
-async function fetchSchedule(api: ApiClient): Promise<{ server: ServerPart; saved: Saved }> {
-  const [locations, week] = await Promise.all([
-    getLocations(api),
+async function fetchSchedule(api: ApiClient): Promise<{ server: ServerPart; archived: Place[]; saved: Saved }> {
+  const [places, week] = await Promise.all([
+    getPlaces(api, true),
     getSchedule(api).catch((e: unknown) => {
       // Nothing saved yet: start from the usual defaults, sent with the first change
       if (e instanceof ApiError && e.status === 404) return null;
@@ -79,8 +86,9 @@ async function fetchSchedule(api: ApiClient): Promise<{ server: ServerPart; save
   const overrides = week ? await getOverrides(api, from, to) : [];
 
   return {
+    archived: places.filter((p) => p.archived).map(placeFromApi),
     server: {
-      places: locations.map(placeFromApi),
+      places: places.filter((p) => !p.archived).map(placeFromApi),
       days: week ? daysFromApi(week) : defaultSchedule.days,
       overrides: Object.fromEntries(overrides.map((o) => [o.date, overrideFromApi(o)])),
     },
@@ -99,6 +107,17 @@ type ScheduleContextValue = {
   updateSchedule: (change: (current: WeeklySchedule) => WeeklySchedule) => void;
   /** Adds a place on the server. Throws an ApiError with a calm message if it can't */
   addPlace: (place: Omit<Place, "id">) => Promise<Place>;
+  /** Renames a place or changes its address. Throws an ApiError with a calm message if it can't */
+  editPlace: (id: string, change: PlaceUpdate) => Promise<void>;
+  /**
+   * Removes (archives) a place: first takes it out of the hours, then removes it. Throws an ApiError with
+   * a calm message if it can't, e.g. it's the only place and there are hours that need one.
+   */
+  removePlace: (id: string) => Promise<void>;
+  /** Whether a place can be removed now: not the last one while there are hours to offer it in */
+  canRemovePlace: (id: string) => boolean;
+  /** Any place, including removed ones, e.g. to say where a past session was */
+  placeById: (id: string) => Place | undefined;
   /** Saved settings have loaded, and the server's schedule too once signed in (or failed to) */
   ready: boolean;
   /**
@@ -130,13 +149,13 @@ export function ScheduleProvider({ children }: { children: ReactNode }) {
   const [account, setAccount] = useState<AccountState>(idle);
   // Signed in but nothing yet for this account means it's on its way
   const mine = !isSignedIn ? idle : account.owner === userId ? account : loading;
-  const { server, status, problem: currentProblem } = mine;
+  const { server, status, problem: currentProblem, archived } = mine;
   const setProblem = useCallback((next: ScheduleProblem | undefined) => setAccount((a) => ({ ...a, problem: next })), []);
 
   // Latest values for the save queue, which runs outside React's render cycle
   const serverRef = useRef<ServerPart | undefined>(undefined);
   const savedRef = useRef<Saved>({ hasSchedule: false, days: "", overrides: {} });
-  const queueRef = useRef<Promise<void>>(Promise.resolve());
+  const queueRef = useRef<Promise<unknown>>(Promise.resolve());
 
   const showServer = useCallback((next: ServerPart) => {
     serverRef.current = next;
@@ -147,10 +166,10 @@ export function ScheduleProvider({ children }: { children: ReactNode }) {
     (owner: string) => {
       serverRef.current = undefined;
       fetchSchedule(api)
-        .then(({ server: loaded, saved }) => {
+        .then(({ server: loaded, archived: removed, saved }) => {
           savedRef.current = saved;
           serverRef.current = loaded;
-          setAccount({ owner, status: "loaded", server: loaded });
+          setAccount({ owner, status: "loaded", server: loaded, archived: removed });
         })
         .catch((e: unknown) => {
           const message = e instanceof ApiError ? e.message : "We couldn't load your schedule. Please try again.";
@@ -171,16 +190,16 @@ export function ScheduleProvider({ children }: { children: ReactNode }) {
     load(userId);
   }, [isLoaded, isSignedIn, userId, load]);
 
-  /** Sends whatever differs from what the server last confirmed */
-  const syncNow = useCallback(async () => {
+  /** Sends whatever differs from what the server last confirmed. True once it all matches */
+  const syncNow = useCallback(async (): Promise<boolean> => {
     const desired = serverRef.current;
-    if (!desired) return;
+    if (!desired) return false;
     const saved = savedRef.current;
     const placeIds = desired.places.map((p) => p.id);
 
     if (needsPlace([...desired.days, ...Object.values(desired.overrides)], placeIds)) {
       setProblem(NEEDS_PLACE);
-      return;
+      return false;
     }
 
     try {
@@ -212,6 +231,7 @@ export function ScheduleProvider({ children }: { children: ReactNode }) {
       }
 
       setProblem(undefined);
+      return true;
     } catch (e) {
       setProblem(
         problem(
@@ -220,11 +240,15 @@ export function ScheduleProvider({ children }: { children: ReactNode }) {
             : "We couldn't save your schedule just now. Check your connection and try again.",
         ),
       );
+      return false;
     }
   }, [api, setProblem]);
 
+  /** Queues a save after any already waiting; resolves true once everything matches the server */
   const sync = useCallback(() => {
-    queueRef.current = queueRef.current.then(syncNow);
+    const run = queueRef.current.then(syncNow);
+    queueRef.current = run;
+    return run;
   }, [syncNow]);
 
   const schedule = useMemo<WeeklySchedule>(
@@ -243,19 +267,19 @@ export function ScheduleProvider({ children }: { children: ReactNode }) {
       if (status !== "loaded" || !loaded) return;
       if (next.days === loaded.days && next.overrides === loaded.overrides) return;
       showServer({ ...loaded, days: next.days, overrides: next.overrides });
-      sync();
+      void sync();
     },
     [phone, setPhone, status, showServer, sync],
   );
 
   const addPlace = useCallback(
     async (place: Omit<Place, "id">) => {
-      const created = placeFromApi(await createLocation(api, placeToApi(place)));
+      const created = placeFromApi(await createPlace(api, placeToApi(place)));
       const loaded = serverRef.current;
       if (loaded) {
         showServer({ ...loaded, places: [...loaded.places, created] });
         // Hours offer every place, so they're saved again with the new one (and any waiting on a place)
-        sync();
+        void sync();
       } else if (userId) {
         // Added while the schedule was still loading: load again so the new place is included
         load(userId);
@@ -265,16 +289,86 @@ export function ScheduleProvider({ children }: { children: ReactNode }) {
     [api, showServer, sync, userId, load],
   );
 
+  const editPlace = useCallback(
+    async (id: string, change: PlaceUpdate) => {
+      const updated = placeFromApi(await updatePlace(api, id, change));
+      const loaded = serverRef.current;
+      if (loaded) showServer({ ...loaded, places: loaded.places.map((p) => (p.id === id ? updated : p)) });
+    },
+    [api, showServer],
+  );
+
+  const canRemovePlace = useCallback(
+    (id: string) => {
+      const loaded = serverRef.current ?? server;
+      if (!loaded) return false;
+      const othersLeft = loaded.places.some((p) => p.id !== id);
+      return othersLeft || !needsPlace([...loaded.days, ...Object.values(loaded.overrides)], []);
+    },
+    [server],
+  );
+
+  const removePlace = useCallback(
+    async (id: string) => {
+      const loaded = serverRef.current;
+      const place = loaded?.places.find((p) => p.id === id);
+      if (!loaded || !place) return;
+      if (!canRemovePlace(id)) {
+        throw new ApiError(400, "Your hours need at least one place. Add another place before removing this one.");
+      }
+
+      // The backend won't remove a place that hours still use, and hours offer every place:
+      // save the hours without it first, then remove it
+      showServer({ ...loaded, places: loaded.places.filter((p) => p.id !== id) });
+      const saved = await sync();
+      const reloadTruth = () => {
+        if (userId) load(userId);
+      };
+      if (!saved) {
+        reloadTruth();
+        throw new ApiError(0, "We couldn't update your hours, so the place wasn't removed. Please try again.");
+      }
+      try {
+        await deletePlace(api, id);
+        setAccount((a) => ({ ...a, archived: [...(a.archived ?? []), place] }));
+      } catch (e) {
+        reloadTruth();
+        if (e instanceof ApiError && e.status === 409) {
+          throw new ApiError(409, "This place is still used on some dates in your hours. Change those days first.");
+        }
+        throw e;
+      }
+    },
+    [api, canRemovePlace, showServer, sync, userId, load],
+  );
+
+  const placeById = useCallback(
+    (id: string) => server?.places.find((p) => p.id === id) ?? archived?.find((p) => p.id === id),
+    [server, archived],
+  );
+
   const retry = useCallback(() => {
     if (status === "failed" && userId) load(userId);
-    else sync();
+    else void sync();
   }, [status, userId, load, sync]);
 
   const ready = phoneReady && (!isSignedIn || status === "loaded" || status === "failed");
 
   const value = useMemo(
-    () => ({ schedule, updateSchedule, addPlace, ready, loaded: status === "loaded", problem: currentProblem, retry }),
-    [schedule, updateSchedule, addPlace, ready, status, currentProblem, retry],
+    () => ({
+      schedule,
+      updateSchedule,
+      addPlace,
+      editPlace,
+      removePlace,
+      canRemovePlace,
+      placeById,
+      ready,
+      loaded: status === "loaded",
+      problem: currentProblem,
+      retry,
+    }),
+    [schedule, updateSchedule, addPlace, editPlace, removePlace, canRemovePlace, placeById, ready, status, currentProblem, retry],
   );
 
   return <ScheduleContext.Provider value={value}>{children}</ScheduleContext.Provider>;

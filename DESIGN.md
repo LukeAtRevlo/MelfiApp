@@ -100,7 +100,7 @@ These match the phone mock-ups on the website, which are the reference screens.
 - **Primary:** yellow fill, ink **bold** Lexend text, pill shape. Pressed: `yellowLight`. One per screen.
 - **Dark:** ink fill, paper text. Used for confirm actions ("Confirm booking", "Book Wed 10:00"). Pill shape, or the `small` radius when full-width inside a card.
 - **Quiet:** ink at 5% fill, ink text, pill. Secondary actions inside insight cards.
-- Text links: ink, with a yellow 2px underline on press or hover.
+- Text links: ink, with a yellow 2px underline on press or hover. For small, secondary actions beside a heading (e.g. "Back to today"); use `TextLink`.
 
 **Cards:** `white` (or white at 80% on paper) with the `card` radius and 16–20 padding. A card title uses Lora `title`.
 
@@ -109,6 +109,10 @@ These match the phone mock-ups on the website, which are the reference screens.
 **Selection:** a selected choice flips to **ink fill with paper text** (day picker, time slots, billing toggle). The recommended choice is **yellow** with a small ink "Best fit" pill.
 
 **Badges:** small pill, 12 text. `mint` for positive ("Synced", "Coming soon"); ink with paper text for emphasis ("Best fit").
+
+**Segmented control:** two or three views of one screen (Schedule: Hours / Booking). A `white` pill with an `inkLine` border; the chosen option is an ink pill with paper text, like the tab bar. Use it to split a screen by job, not for settings.
+
+**Add rows:** a dashed `inkLine` outline with a plus and a bold label ("Add a place"), under the list it adds to.
 
 **Toggles:** ink track with a paper knob when on; `inkLine` track when off.
 
@@ -122,7 +126,7 @@ These match the phone mock-ups on the website, which are the reference screens.
 
 **Icon buttons:** 44×44 `white` circle with the `card` shadow and one ink Lucide icon (for example Settings). Always give them an accessible label.
 
-**Sheets:** native bottom sheets (Expo Router routes with `presentation: "formSheet"`), sized to their content, with a grabber and the `card` corner radius. Content goes in `SheetScreen`: a Lora `title` at the top (not a native header, which Android doesn't support in sheets) and full-width actions at the foot, the confirming one `dark`. Use a sheet for one focused task; keep the page behind it as the overview. Sheets with scroll wheels turn off swipe-to-dismiss and offer Cancel.
+**Sheets:** native bottom sheets (Expo Router routes with `presentation: "formSheet"`), sized to their content, with a grabber and the `card` corner radius. Content goes in `SheetScreen`: a Lora `title` at the top (not a native header, which Android doesn't support in sheets) and full-width actions at the foot, the confirming one `dark`. Use a sheet for one focused task; keep the page behind it as the overview. Sheets with scroll wheels turn off swipe-to-dismiss and offer Cancel. A sheet can only have **one** scrolling area (one wheel or list): a second one beside it won't scroll properly on iOS, so show one at a time (as the hours sheet does with its From / To tiles).
 
 **Grouped lists:** related rows in one `white` card with a hairline border and hairlines between rows (`ListRow`, `ToggleRow`). A small uppercase `inkFaint` label sits above each group.
 
@@ -152,6 +156,7 @@ Gentle and springy, never flashy.
 - **Entrances:** fade in and rise about 16–24px, 800–900ms, easing `(0.16, 1, 0.3, 1)` (fast start, soft landing). Stagger lists by about 120ms.
 - **Playful moments** (heart, confirmations): a slight overshoot, easing `(0.34, 1.56, 0.64, 1)`.
 - **UI state changes** (toggles, selection, bars appearing): about 300ms.
+- **Pages and tabs:** tabs cross-fade over about 300ms (the tab navigator's native fade). Content that swaps in place slides in about 24px from the side it moved towards while fading, over about 400ms with the entrance easing: a later date from the right, an earlier one from the left; Booking from the right of Hours. Lists inside it (the day's sessions) then rise in one by one, about 120ms apart, after the summary line. Use `FadeIn` with a `direction`, and `staggeredEntering` for list items. Everything starts hidden on the first frame, so nothing flashes before it animates.
 - **Always respect Reduce Motion.** When it's on, skip movement and just show the end state.
 
 ---

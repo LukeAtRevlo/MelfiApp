@@ -1,6 +1,6 @@
 import { router, useLocalSearchParams } from "expo-router";
 import { useState } from "react";
-import { Text, View } from "react-native";
+import { Alert, Text, View } from "react-native";
 
 import { ApiError } from "@/api/client";
 import { Button } from "@/components/Button";
@@ -16,30 +16,97 @@ const KINDS = [
 ] as const;
 
 /**
- * Sheet: one place. `id` is the place to look at, or "new" to add one.
- * Places can only be added for now; changing or removing them needs the backend to support it.
+ * Sheet: one place. `id` is the place to edit, or "new" to add one.
  */
 export default function PlaceSheet() {
   const { id } = useLocalSearchParams<{ id: string }>();
   const { schedule, addPlace } = useSchedule();
-  const existing = schedule.places.find((p) => p.id === id);
+  // The place as it was when the sheet opened: removing it takes it out of the list before the sheet
+  // closes, and the sheet shouldn't turn into "New place" meanwhile
+  const [existing] = useState(() => schedule.places.find((p) => p.id === id));
 
-  if (existing) return <PlaceDetails place={existing} />;
+  if (existing) return <EditPlace place={existing} />;
   return <NewPlace onAdd={addPlace} />;
 }
 
-function PlaceDetails({ place }: { place: Place }) {
+/** Rename it or change its address (its kind can't change), or remove it after asking. */
+function EditPlace({ place }: { place: Place }) {
+  const { editPlace, removePlace, canRemovePlace } = useSchedule();
+  const [name, setName] = useState(place.name);
+  const [address, setAddress] = useState(place.address ?? "");
+  const [saving, setSaving] = useState(false);
+  const [problem, setProblem] = useState<string>();
+
+  const isInPerson = place.kind === "in-person";
+  const change = {
+    ...(name.trim() !== place.name && { name: name.trim() }),
+    ...(isInPerson && address.trim() !== (place.address ?? "") && { address: address.trim() }),
+  };
+  const changed = Object.keys(change).length > 0;
+  const canSave = changed && !!name.trim() && (!isInPerson || !!address.trim()) && !saving;
+  const removable = canRemovePlace(place.id);
+
+  const run = async (action: () => Promise<void>, fallback: string) => {
+    setSaving(true);
+    setProblem(undefined);
+    try {
+      await action();
+      router.back();
+    } catch (e) {
+      setProblem(e instanceof ApiError ? e.message : fallback);
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const save = () => run(() => editPlace(place.id, change), "We couldn't save this place. Please try again.");
+
+  // Past sessions keep showing where they were; it just can't be used for new ones
+  const confirmRemove = () =>
+    Alert.alert(`Remove ${place.name}?`, "It won't be offered for new sessions. Past sessions still show it.", [
+      { text: "Keep", style: "cancel" },
+      {
+        text: "Remove",
+        style: "destructive",
+        onPress: () => run(() => removePlace(place.id), "We couldn't remove this place. Please try again."),
+      },
+    ]);
+
   return (
-    <SheetScreen title={place.name} footer={<Button label="Done" variant="dark" fullWidth onPress={() => router.back()} />}>
-      <Text className="font-body text-caption text-ink-faint">Kind</Text>
-      <Text className="mt-xs font-body text-body text-ink">{place.kind === "remote" ? "Video call" : "In person"}</Text>
-      {place.address && (
+    <SheetScreen
+      title={isInPerson ? "In person" : "Video call"}
+      footer={
         <>
-          <Text className="mt-lg font-body text-caption text-ink-faint">Address</Text>
-          <Text className="mt-xs font-body text-body text-ink">{place.address}</Text>
+          <Button label={saving ? "Saving…" : "Save"} variant="dark" fullWidth disabled={!canSave} onPress={save} />
+          {removable && <Button label="Remove this place" variant="quiet" fullWidth disabled={saving} onPress={confirmRemove} />}
+          <Button label="Cancel" variant="quiet" fullWidth onPress={() => router.back()} />
         </>
+      }
+    >
+      <View className="gap-lg">
+        <TextField label="Name" value={name} onChange={setName} autoCapitalize="words" />
+        {isInPerson && (
+          <TextField
+            label="Address"
+            value={address}
+            onChange={setAddress}
+            hint="Shown to clients once they've booked."
+            autoCapitalize="words"
+            textContentType="fullStreetAddress"
+          />
+        )}
+      </View>
+
+      {!removable && (
+        <Text className="mt-lg font-body text-caption text-ink-muted">
+          Your working hours need at least one place, so add another before removing this one.
+        </Text>
       )}
-      <Text className="mt-xl font-body text-caption text-ink-muted">Changing or removing places is coming soon.</Text>
+      {problem && (
+        <Text accessibilityLiveRegion="polite" className="mt-lg font-body-bold text-caption text-ink">
+          {problem}
+        </Text>
+      )}
     </SheetScreen>
   );
 }

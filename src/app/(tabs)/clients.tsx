@@ -52,8 +52,8 @@ export default function ClientsScreen() {
   const [query, setQuery] = useState("");
   const { clients, loaded, problem, reload } = useClients();
 
-  const { sessionsForWeek } = useSessions();
-  const sessions = useMemo(() => sessionsForWeek(new Date()), [sessionsForWeek]);
+  // Every loaded session still to come (up to eight weeks ahead), not just this week's
+  const { upcomingSessions: sessions } = useSessions();
   const withNext = useMemo(
     () => clients.map((client) => ({ client, next: nextSessionFor(client, sessions) })),
     [clients, sessions],

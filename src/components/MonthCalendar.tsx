@@ -87,12 +87,16 @@ export function MonthCalendar({ minDate, initialDate, selected, marked = new Set
                 day: "numeric",
                 month: "long",
               })}${isMarked ? ", already changed" : ""}`}
-              className="h-12 w-[14.2857%] items-center justify-center"
+              // Pressed feedback lives here (NativeWind ignores press styles on the inner view), the same in
+              // every state so selecting a day only changes its colour
+              className="h-12 w-[14.2857%] items-center justify-center active:opacity-60"
             >
+              {/* A real native view even with no background (see DayPill), so it stays round when selected */}
               <View
+                collapsable={false}
                 className={`h-10 w-10 items-center justify-center rounded-pill ${
                   isSelected ? "bg-ink" : isToday ? "bg-ink-line" : ""
-                } ${isDisabled || isSelected ? "" : "active:bg-ink-wash"}`}
+                }`}
               >
                 <Text
                   className={`font-body-bold text-body ${

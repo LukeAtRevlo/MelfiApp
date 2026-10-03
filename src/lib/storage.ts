@@ -53,9 +53,10 @@ export function usePersistedState<T>(key: string, initial: T): [T, Dispatch<SetS
 
 /**
  * Saved items from earlier builds that nothing reads any more. "melfi:sessions" held sessions with
- * (sample) client names; "melfi:schedule" held the week before it moved to the server.
+ * (sample) client names; "melfi:schedule" held the week, and "melfi:sessions:v2" sessions and booking
+ * links, before they moved to the server.
  */
-const RETIRED_KEYS = ["melfi:sessions", "melfi:schedule"];
+const RETIRED_KEYS = ["melfi:sessions", "melfi:schedule", "melfi:sessions:v2"];
 
 /** Deletes retired saved items. Safe to run on every start: removing a missing key does nothing. */
 export function clearRetiredStorage() {

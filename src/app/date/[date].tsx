@@ -1,8 +1,9 @@
 import { router, useLocalSearchParams } from "expo-router";
-import { ChevronRight, Plus } from "lucide-react-native";
+import { ChevronRight } from "lucide-react-native";
 import { Pressable, Text, View } from "react-native";
 
 import { Badge } from "@/components/Badge";
+import { AddRow } from "@/components/AddRow";
 import { Button } from "@/components/Button";
 import { SheetScreen } from "@/components/SheetScreen";
 import { Toggle } from "@/components/Toggle";
@@ -24,7 +25,9 @@ import { colors } from "@/theme";
 
 /** Sheet: hours for one specific date, leaving the usual weekday alone. */
 export default function DateSheet() {
-  const { date } = useLocalSearchParams<{ date: string }>();
+  const { date, from } = useLocalSearchParams<{ date: string; from?: string }>();
+  // Opened from "Change a specific day": close that sheet too, back to where it started
+  const done = () => (from === "pick-date" ? router.dismiss(2) : router.back());
   const { schedule, updateSchedule } = useSchedule();
 
   const weekday = WEEKDAY_NAMES[weekdayIndex(date)];
@@ -41,7 +44,7 @@ export default function DateSheet() {
       title={title}
       footer={
         <>
-          <Button label="Done" variant="dark" fullWidth onPress={() => router.back()} />
+          <Button label="Done" variant="dark" fullWidth onPress={done} />
           {changed && (
             <Button
               label="Go back to usual hours"
@@ -89,14 +92,7 @@ export default function DateSheet() {
           ))}
 
           {nextSlot(slots) && (
-            <Pressable
-              onPress={() => router.push(`/hours?date=${date}&index=new`)}
-              accessibilityRole="button"
-              className="min-h-14 flex-row items-center justify-center gap-xs rounded-row border border-dashed border-ink-line active:bg-ink-wash"
-            >
-              <Plus color={colors.ink} size={18} strokeWidth={2.25} />
-              <Text className="font-body-bold text-body text-ink">Add hours</Text>
-            </Pressable>
+            <AddRow label="Add hours" onPress={() => router.push(`/hours?date=${date}&index=new`)} />
           )}
         </View>
       )}

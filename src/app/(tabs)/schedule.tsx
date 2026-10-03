@@ -1,18 +1,36 @@
 import { router } from "expo-router";
-import { CalendarClock, CalendarDays, CalendarPlus, MapPin, Timer } from "lucide-react-native";
+import { CalendarClock, CalendarDays, CalendarPlus, MapPin, Video } from "lucide-react-native";
+import { useState } from "react";
 import { Pressable, ScrollView, Text, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
+import { AddRow } from "@/components/AddRow";
 import { Emphasis } from "@/components/Emphasis";
+import { FadeIn, directionBetween, type FadeDirection } from "@/components/FadeIn";
 import { useTabBarInset } from "@/components/FloatingTabBar";
 import { ListRow } from "@/components/ListRow";
 import { ScheduleGate } from "@/components/ScheduleGate";
 import { ScheduleNotice } from "@/components/ScheduleNotice";
-import { WEEKDAY_NAMES, describeCancellation, describeHours, describePlaces, describeSessionTypes, sessionsThatFit, totalMinutes, usualSessionLength } from "@/data/schedule";
+import { SegmentedControl } from "@/components/SegmentedControl";
+import {
+  WEEKDAY_NAMES,
+  describeCancellation,
+  describeHours,
+  sessionsThatFit,
+  totalMinutes,
+  usualSessionLength,
+} from "@/data/schedule";
 import { formatDuration, fromDateKey, toDateKey } from "@/lib/dates";
 import { describeConnected, useCalendars } from "@/state/calendars";
 import { useSchedule } from "@/state/schedule";
 import { colors, shadows, space } from "@/theme";
+
+type ScheduleView = "hours" | "booking";
+
+const VIEWS = [
+  { value: "hours", label: "Hours" },
+  { value: "booking", label: "Booking" },
+] as const;
 
 /** A tappable summary tile: small label, big Lora number, unit beside it. */
 function StatTile(props: { label: string; value: string; unit: string; onPress: () => void }) {
@@ -34,10 +52,20 @@ function StatTile(props: { label: string; value: string; unit: string; onPress: 
   );
 }
 
-export default function ScheduleScreen() {
-  const insets = useSafeAreaInsets();
-  const tabBarInset = useTabBarInset();
-  const { schedule, loaded } = useSchedule();
+function SectionLabel({ children, first }: { children: string; first?: boolean }) {
+  return (
+    <Text
+      accessibilityRole="header"
+      className={`${first ? "" : "mt-xxl "}font-body text-caption uppercase tracking-wider text-ink-faint`}
+    >
+      {children}
+    </Text>
+  );
+}
+
+/** When they work: daily limit and buffer, the usual week, one-off changes, and other calendars' busy times. */
+function HoursView() {
+  const { schedule } = useSchedule();
   const { connections } = useCalendars();
   const { days, dailyCapacity, bufferMinutes } = schedule;
 
@@ -56,25 +84,8 @@ export default function ScheduleScreen() {
     .sort(([a], [b]) => a.localeCompare(b));
 
   return (
-    <ScrollView
-      className="flex-1 bg-paper"
-      contentContainerStyle={{ paddingTop: insets.top + space.lg, paddingBottom: tabBarInset }}
-    >
-      <View className="px-xl">
-        <Text className="font-body text-caption uppercase tracking-wider text-ink-faint">Schedule</Text>
-        <Text className="mt-xs font-display text-title text-ink">
-          Your <Emphasis>working week</Emphasis>
-        </Text>
-      </View>
-
-      {/* Problems saving; a failed load is shown in place of the hours below */}
-      {loaded && (
-        <View className="mt-xl px-xl">
-          <ScheduleNotice />
-        </View>
-      )}
-
-      <View className="mt-xxl flex-row gap-md px-xl">
+    <>
+      <View className="flex-row gap-md">
         <StatTile label="Daily limit" value={String(dailyCapacity)} unit="a day" onPress={() => router.push("/daily-limit")} />
         <StatTile
           label="Buffer"
@@ -84,8 +95,8 @@ export default function ScheduleScreen() {
         />
       </View>
 
-      <View className="mt-xxxl px-xl">
-        <Text className="font-body text-caption uppercase tracking-wider text-ink-faint">Working hours</Text>
+      <View className="mt-xxl">
+        <SectionLabel first>Usual week</SectionLabel>
         <ScheduleGate>
           <View className="mt-md overflow-hidden rounded-card border border-ink-line bg-white">
             {days.map((slots, i) => {
@@ -108,8 +119,8 @@ export default function ScheduleScreen() {
             {formatDuration(weekMinutes)} across {workingDays} {workingDays === 1 ? "day" : "days"}, room for up to{" "}
             {weekSessions} sessions a week.
           </Text>
-  
-          <Text className="mt-xxl font-body text-caption uppercase tracking-wider text-ink-faint">One-off changes</Text>
+
+          <SectionLabel>One-off changes</SectionLabel>
           <View className="mt-md overflow-hidden rounded-card border border-ink-line bg-white">
             {changes.map(([date, slots]) => {
               const label = fromDateKey(date).toLocaleDateString("en-GB", { weekday: "long", day: "numeric", month: "long" });
@@ -133,40 +144,144 @@ export default function ScheduleScreen() {
             />
           </View>
         </ScheduleGate>
+      </View>
 
-        <Text className="mt-xxl font-body text-caption uppercase tracking-wider text-ink-faint">Booking</Text>
-        <View className="mt-md overflow-hidden rounded-card border border-ink-line bg-white">
+      <SectionLabel>Other calendars</SectionLabel>
+      <View className="mt-md overflow-hidden rounded-card border border-ink-line bg-white">
+        <ListRow
+          leading={<CalendarDays color={colors.inkMuted} size={20} strokeWidth={2} />}
+          title={blocking.length ? `Busy times from ${describeConnected(blocking)}` : "Connect a calendar"}
+          subtitle={blocking.length ? "Synced, kept free for booking" : "Keep busy times from Google or Outlook free"}
+          onPress={() => router.push("/settings/calendars")}
+          last
+        />
+      </View>
+    </>
+  );
+}
+
+/** How clients book: the kinds of session, where they happen, and how late they can cancel. */
+function BookingView() {
+  const { schedule } = useSchedule();
+  const { sessionTypes, places } = schedule;
+
+  return (
+    <>
+      <SectionLabel first>Session types</SectionLabel>
+      <Text className="mt-xs font-body text-caption text-ink-muted">
+        Clients choose one when they book. Your usual session plans how many fit in a day.
+      </Text>
+      <View className="mt-md overflow-hidden rounded-card border border-ink-line bg-white">
+        {sessionTypes.map((type, i) => (
           <ListRow
-            leading={<Timer color={colors.inkMuted} size={20} strokeWidth={2} />}
-            title="Session types"
-            subtitle={describeSessionTypes(schedule.sessionTypes)}
-            onPress={() => router.push("/session-types")}
+            key={type.id}
+            title={type.name}
+            subtitle={i === 0 ? "Your usual session" : undefined}
+            value={formatDuration(type.minutes)}
+            onPress={() => router.push({ pathname: "/session-type/[id]", params: { id: type.id } })}
+            accessibilityLabel={`${type.name}, ${formatDuration(type.minutes)}${i === 0 ? ", your usual session" : ""}`}
+            last={i === sessionTypes.length - 1}
           />
-          <ListRow
-            leading={<MapPin color={colors.inkMuted} size={20} strokeWidth={2} />}
-            title="Places"
-            subtitle={loaded ? describePlaces(schedule.places) : "Loading…"}
-            onPress={() => router.push("/places")}
-          />
-          <ListRow
-            leading={<CalendarClock color={colors.inkMuted} size={20} strokeWidth={2} />}
-            title="Cancellation notice"
-            subtitle={describeCancellation(schedule.cancellationHours)}
-            onPress={() => router.push("/cancellation")}
-            last
-          />
+        ))}
+      </View>
+      <View className="mt-sm">
+        <AddRow
+          label="Add a session type"
+          onPress={() => router.push({ pathname: "/session-type/[id]", params: { id: "new" } })}
+        />
+      </View>
+
+      <SectionLabel>Places</SectionLabel>
+      <Text className="mt-xs font-body text-caption text-ink-muted">
+        Where you see clients. Booking links can offer some or all of them.
+      </Text>
+      <ScheduleGate>
+        {places.length > 0 && (
+          <View className="mt-md overflow-hidden rounded-card border border-ink-line bg-white">
+            {places.map((place, i) => {
+              const Icon = place.kind === "remote" ? Video : MapPin;
+              const kind = place.kind === "remote" ? "Video call" : "In person";
+              return (
+                <ListRow
+                  key={place.id}
+                  leading={<Icon color={colors.inkMuted} size={20} strokeWidth={2} />}
+                  title={place.name}
+                  subtitle={place.address ?? kind}
+                  onPress={() => router.push({ pathname: "/place/[id]", params: { id: place.id } })}
+                  accessibilityLabel={`${place.name}, ${kind}`}
+                  last={i === places.length - 1}
+                />
+              );
+            })}
+          </View>
+        )}
+        <View className={places.length > 0 ? "mt-sm" : "mt-md"}>
+          <AddRow label="Add a place" onPress={() => router.push({ pathname: "/place/[id]", params: { id: "new" } })} />
+        </View>
+      </ScheduleGate>
+
+      <SectionLabel>Cancellation notice</SectionLabel>
+      <View className="mt-md overflow-hidden rounded-card border border-ink-line bg-white">
+        <ListRow
+          leading={<CalendarClock color={colors.inkMuted} size={20} strokeWidth={2} />}
+          title={describeCancellation(schedule.cancellationHours)}
+          subtitle="Clients can cancel or move a session themselves until then"
+          onPress={() => router.push("/cancellation")}
+          accessibilityLabel={`Cancellation notice, ${describeCancellation(schedule.cancellationHours)}`}
+          last
+        />
+      </View>
+    </>
+  );
+}
+
+export default function ScheduleScreen() {
+  const insets = useSafeAreaInsets();
+  const tabBarInset = useTabBarInset();
+  const { loaded, problem } = useSchedule();
+  const [view, setView] = useState<ScheduleView>("hours");
+  // Booking sits right of Hours in the switch, so it slides in from the right (and Hours from the left)
+  const [viewMove, setViewMove] = useState<{ view: ScheduleView; direction: FadeDirection }>({
+    view,
+    direction: "none",
+  });
+  if (viewMove.view !== view) {
+    setViewMove({ view, direction: directionBetween(viewMove.view, view, ["hours", "booking"]) });
+  }
+
+  return (
+    <ScrollView
+      className="flex-1 bg-paper"
+      contentContainerStyle={{ paddingTop: insets.top + space.lg, paddingBottom: tabBarInset }}
+    >
+      <View className="px-xl">
+        <Text className="font-body text-caption uppercase tracking-wider text-ink-faint">Schedule</Text>
+        <Text className="mt-xs font-display text-title text-ink">
+          {view === "hours" ? (
+            <>
+              Your <Emphasis>working week</Emphasis>
+            </>
+          ) : (
+            <>
+              How clients <Emphasis>book</Emphasis>
+            </>
+          )}
+        </Text>
+
+        <View className="mt-xl">
+          <SegmentedControl options={VIEWS} value={view} onChange={setView} />
         </View>
 
-        <Text className="mt-xxl font-body text-caption uppercase tracking-wider text-ink-faint">Other calendars</Text>
-        <View className="mt-md overflow-hidden rounded-card border border-ink-line bg-white">
-          <ListRow
-            leading={<CalendarDays color={colors.inkMuted} size={20} strokeWidth={2} />}
-            title={blocking.length ? `Busy times from ${describeConnected(blocking)}` : "Connect a calendar"}
-            subtitle={blocking.length ? "Synced, kept free for booking" : "Keep busy times from Google or Outlook free"}
-            onPress={() => router.push("/settings/calendars")}
-            last
-          />
-        </View>
+        {/* Problems saving; a failed load is shown in place of the hours and places below */}
+        {loaded && problem && (
+          <View className="mt-lg">
+            <ScheduleNotice />
+          </View>
+        )}
+
+        <FadeIn trigger={view} direction={viewMove.direction} style={{ marginTop: space.xxl }}>
+          {view === "hours" ? <HoursView /> : <BookingView />}
+        </FadeIn>
       </View>
     </ScrollView>
   );

@@ -3,12 +3,14 @@ import { useCallback, useState } from "react";
 import { ScrollView, Text, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
+import { ApiError } from "@/api/client";
 import { AddPlaceNotice } from "@/components/AddPlaceNotice";
 import { Button } from "@/components/Button";
 import { ChoiceChips } from "@/components/ChoiceChips";
 import { ClientPicker } from "@/components/ClientPicker";
 import { FormSection } from "@/components/FormSection";
 import { ScheduleGate } from "@/components/ScheduleGate";
+import { SessionsGate } from "@/components/SessionsGate";
 import { WeekStrip } from "@/components/WeekStrip";
 import { hoursForDate } from "@/data/schedule";
 import { countByDate } from "@/data/sessions";
@@ -28,7 +30,7 @@ export default function BookScreen() {
   const params = useLocalSearchParams<{ clientId?: string }>();
   const insets = useSafeAreaInsets();
   const { schedule, loaded } = useSchedule();
-  const { sessionsForWeek, freeTimesOn, book } = useSessions();
+  const { sessionsForWeek, weekStatus, freeTimesOn, book } = useSessions();
   const { viewDate, setViewDate } = useViewDate();
   const today = toDateKey(new Date());
 
@@ -39,6 +41,8 @@ export default function BookScreen() {
   const [placeId, setPlaceId] = useState<string>();
   const [date, setDate] = useState(viewDate >= today ? viewDate : today);
   const [time, setTime] = useState<number>();
+  const [saving, setSaving] = useState(false);
+  const [problem, setProblem] = useState<string>();
 
   const type = schedule.sessionTypes.find((t) => t.id === typeId) ?? schedule.sessionTypes[0];
   // The first place until one is picked; none until a place has been added
@@ -58,23 +62,31 @@ export default function BookScreen() {
         ? `${weekday} is a day off. Swipe the week or choose another day.`
         : `No free time left on ${weekday} for a ${formatDuration(type.minutes)} session. Could another day work?`;
 
-  const confirm = () => {
+  const confirm = async () => {
     if (!client || !place || chosenTime === undefined) return;
-    book({
-      id: `${date}-${formatTime(chosenTime)}-${Date.now().toString(36)}`,
-      clientId: client.id,
-      date,
-      startsAt: formatTime(chosenTime),
-      durationMinutes: type.minutes,
-      location: place.kind === "remote" ? { kind: "remote" } : { kind: "in-person", place: place.name },
-      sessionTypeId: type.id,
-    });
-    // Open Today on the day just booked
-    setViewDate(date);
-    router.back();
+    setSaving(true);
+    setProblem(undefined);
+    try {
+      await book({
+        clientId: client.id,
+        placeId: place.id,
+        date,
+        startMinutes: chosenTime,
+        durationMinutes: type.minutes,
+      });
+      // Open Today on the day just booked
+      setViewDate(date);
+      router.back();
+    } catch (e) {
+      setProblem(e instanceof ApiError ? e.message : "We couldn't book this session. Please try again.");
+    } finally {
+      setSaving(false);
+    }
   };
 
-  const confirmLabel = !client
+  const confirmLabel = saving
+    ? "Booking…"
+    : !client
     ? "Choose a client"
     : !place
       ? "Add a place first"
@@ -99,23 +111,25 @@ export default function BookScreen() {
         <FormSection title={`Free times on ${dateLabel}`}>
           <View className="px-xl">
             <ScheduleGate>
-              {times.length > 0 ? (
-                <ChoiceChips
-                  label={`Free times on ${dateLabel}`}
-                  options={times.map((t) => ({ value: t, label: formatTime(t) }))}
-                  selected={chosenTime === undefined ? [] : [chosenTime]}
-                  onPress={setTime}
-                />
-              ) : (
-                <Text className="font-body text-body text-ink-muted">{emptyMessage}</Text>
-              )}
+              <SessionsGate date={date}>
+                {times.length > 0 ? (
+                  <ChoiceChips
+                    label={`Free times on ${dateLabel}`}
+                    options={times.map((t) => ({ value: t, label: formatTime(t) }))}
+                    selected={chosenTime === undefined ? [] : [chosenTime]}
+                    onPress={setTime}
+                  />
+                ) : (
+                  <Text className="font-body text-body text-ink-muted">{emptyMessage}</Text>
+                )}
 
-              {booked >= schedule.dailyCapacity && times.length > 0 && (
-                <Text className="mt-lg font-body text-caption text-ink-muted">
-                  {weekday} already has {booked} {booked === 1 ? "session" : "sessions"}, your daily limit is{" "}
-                  {schedule.dailyCapacity}. You can still book; it would be a fuller day.
-                </Text>
-              )}
+                {booked >= schedule.dailyCapacity && times.length > 0 && (
+                  <Text className="mt-lg font-body text-caption text-ink-muted">
+                    {weekday} already has {booked} {booked === 1 ? "session" : "sessions"}, your daily limit is{" "}
+                    {schedule.dailyCapacity}. You can still book; it would be a fuller day.
+                  </Text>
+                )}
+              </SessionsGate>
             </ScheduleGate>
           </View>
         </FormSection>
@@ -160,11 +174,16 @@ export default function BookScreen() {
       </ScrollView>
 
       <View className="border-t border-ink-line bg-paper px-xl pt-lg" style={{ paddingBottom: insets.bottom + space.lg }}>
+        {problem && (
+          <Text accessibilityLiveRegion="polite" className="mb-md text-center font-body-bold text-caption text-ink">
+            {problem}
+          </Text>
+        )}
         <Button
           label={confirmLabel}
           variant="dark"
           fullWidth
-          disabled={!loaded || !client || !place || chosenTime === undefined}
+          disabled={saving || !loaded || weekStatus(day) !== "loaded" || !client || !place || chosenTime === undefined}
           onPress={confirm}
         />
       </View>

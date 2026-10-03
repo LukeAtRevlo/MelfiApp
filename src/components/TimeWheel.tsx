@@ -1,14 +1,25 @@
-import { useEffect, useRef, useState } from "react";
-import { Pressable, ScrollView, Text, View, type NativeScrollEvent, type NativeSyntheticEvent } from "react-native";
+import { useEffect, useRef } from "react";
+import { Pressable, View, type NativeScrollEvent, type NativeSyntheticEvent } from "react-native";
+import Animated, {
+  interpolate,
+  useAnimatedRef,
+  useAnimatedScrollHandler,
+  useAnimatedStyle,
+  useSharedValue,
+  type SharedValue,
+} from "react-native-reanimated";
 
 import { formatTime } from "@/lib/dates";
+import { colors, fonts, fontSizes } from "@/theme";
 
 const ITEM_HEIGHT = 44;
 const VISIBLE_ITEMS = 5;
 /** Items above and below the centre, so the first and last times can sit in the middle */
 const PAD = (VISIBLE_ITEMS - 1) / 2;
-/** How long scrolling must pause before the wheel settles on a time */
-const SETTLE_MS = 120;
+/** If a drag ends without a flick, wait this long for any snap before taking the time under the band */
+const SETTLE_MS = 80;
+/** The time in the band is shown at title size; the rest at lead size, scaled from it */
+const SMALL_SCALE = fontSizes.lead / fontSizes.title;
 
 type TimeWheelProps = {
   /** Minutes since midnight, in order */
@@ -19,45 +30,78 @@ type TimeWheelProps = {
   label: string;
 };
 
+/** One time on the wheel: fades and shrinks with distance from the band, on the UI thread as it scrolls. */
+function WheelItem(props: { time: number; index: number; offset: SharedValue<number>; onPress: () => void }) {
+  const { time, index, offset, onPress } = props;
+
+  const style = useAnimatedStyle(() => {
+    const distance = Math.abs(offset.get() / ITEM_HEIGHT - index);
+    return {
+      opacity: interpolate(distance, [0, 1, 2], [1, 0.55, 0.25], "clamp"),
+      transform: [{ scale: interpolate(distance, [0, 1], [1, SMALL_SCALE], "clamp") }],
+    };
+  });
+
+  return (
+    <Pressable onPress={onPress} importantForAccessibility="no" style={{ height: ITEM_HEIGHT, justifyContent: "center" }}>
+      {/* Reanimated components ignore className, so the type is styled directly */}
+      <Animated.Text
+        style={[{ fontFamily: fonts.display, fontSize: fontSizes.title, color: colors.ink, textAlign: "center" }, style]}
+      >
+        {formatTime(time)}
+      </Animated.Text>
+    </Pressable>
+  );
+}
+
 /**
- * A scroll wheel of times. It settles on the nearest time when scrolling stops, and tapping a time
- * scrolls to it. Screen readers get it as an adjustable control: swipe up or down to change.
+ * A scroll wheel of times. The native scroll view does the moving and snapping; a time is only chosen
+ * once the wheel comes to rest, so it never pulls against your finger. Tapping a time moves to it.
+ * Screen readers get it as an adjustable control: swipe up or down to change.
  */
 export function TimeWheel({ options, value, onChange, label }: TimeWheelProps) {
-  const scrollRef = useRef<ScrollView>(null);
+  const scrollRef = useAnimatedRef<Animated.ScrollView>();
+  const index = Math.max(0, options.indexOf(value));
+  const offset = useSharedValue(index * ITEM_HEIGHT);
   const settleTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+
+  // Latest props for handlers that fire after scrolling ends
   const latest = useRef({ value, options, onChange });
   useEffect(() => {
     latest.current = { value, options, onChange };
   });
 
-  const index = Math.max(0, options.indexOf(value));
-  // While the wheel is moving, the time under the band; otherwise the chosen value
-  const [scrollCentre, setScrollCentre] = useState<number | null>(null);
-  const centre = scrollCentre ?? index;
-
-  const scrollToIndex = (i: number, animated: boolean) =>
-    scrollRef.current?.scrollTo({ y: i * ITEM_HEIGHT, animated });
+  const scrollToIndex = (i: number, animated: boolean) => scrollRef.current?.scrollTo({ y: i * ITEM_HEIGHT, animated });
 
   // Follow changes from outside, e.g. the end wheel moving when the start changes
   useEffect(() => {
     scrollRef.current?.scrollTo({ y: index * ITEM_HEIGHT, animated: false });
-  }, [index, options.length]);
+  }, [index, options.length, scrollRef]);
 
   useEffect(() => () => clearTimeout(settleTimer.current), []);
 
-  const onScroll = (event: NativeSyntheticEvent<NativeScrollEvent>) => {
-    const { options: current } = latest.current;
-    const i = Math.min(current.length - 1, Math.max(0, Math.round(event.nativeEvent.contentOffset.y / ITEM_HEIGHT)));
-    setScrollCentre(i);
+  const onScroll = useAnimatedScrollHandler((event) => {
+    offset.set(event.contentOffset.y);
+  });
 
+  /** The wheel has stopped: take the time under the band */
+  const commit = (y: number) => {
     clearTimeout(settleTimer.current);
-    settleTimer.current = setTimeout(() => {
-      scrollToIndex(i, true);
-      if (current[i] !== latest.current.value) latest.current.onChange(current[i]);
-      setScrollCentre(null);
-    }, SETTLE_MS);
+    const { options: current, value: chosen, onChange: change } = latest.current;
+    const i = Math.min(current.length - 1, Math.max(0, Math.round(y / ITEM_HEIGHT)));
+    if (current[i] !== chosen) change(current[i]);
   };
+
+  const onMomentumScrollEnd = (event: NativeSyntheticEvent<NativeScrollEvent>) => commit(event.nativeEvent.contentOffset.y);
+
+  // A slow drag let go without a flick may not snap with momentum: take the time once it's still
+  const onScrollEndDrag = () => {
+    clearTimeout(settleTimer.current);
+    settleTimer.current = setTimeout(() => commit(offset.get()), SETTLE_MS);
+  };
+
+  // A flick is coming: let it finish rather than taking a time mid-way
+  const onMomentumScrollBegin = () => clearTimeout(settleTimer.current);
 
   const step = (by: number) => {
     const next = options[Math.min(options.length - 1, Math.max(0, index + by))];
@@ -80,7 +124,7 @@ export function TimeWheel({ options, value, onChange, label }: TimeWheelProps) {
         className="absolute left-0 right-0 rounded-row bg-ink-wash"
         style={{ top: ITEM_HEIGHT * PAD, height: ITEM_HEIGHT }}
       />
-      <ScrollView
+      <Animated.ScrollView
         ref={scrollRef}
         nestedScrollEnabled
         showsVerticalScrollIndicator={false}
@@ -88,26 +132,25 @@ export function TimeWheel({ options, value, onChange, label }: TimeWheelProps) {
         decelerationRate="fast"
         scrollEventThrottle={16}
         onScroll={onScroll}
+        onScrollEndDrag={onScrollEndDrag}
+        onMomentumScrollBegin={onMomentumScrollBegin}
+        onMomentumScrollEnd={onMomentumScrollEnd}
         onLayout={() => scrollToIndex(index, false)}
         contentContainerStyle={{ paddingVertical: ITEM_HEIGHT * PAD }}
       >
-        {options.map((time, i) => {
-          const distance = Math.abs(i - centre);
-          return (
-            <Pressable
-              key={time}
-              onPress={() => scrollToIndex(i, true)}
-              importantForAccessibility="no"
-              className="items-center justify-center"
-              style={{ height: ITEM_HEIGHT, opacity: distance === 0 ? 1 : distance === 1 ? 0.55 : 0.25 }}
-            >
-              <Text className={`font-display text-ink ${distance === 0 ? "text-title" : "text-lead"}`}>
-                {formatTime(time)}
-              </Text>
-            </Pressable>
-          );
-        })}
-      </ScrollView>
+        {options.map((time, i) => (
+          <WheelItem
+            key={time}
+            time={time}
+            index={i}
+            offset={offset}
+            onPress={() => {
+              scrollToIndex(i, true);
+              if (time !== latest.current.value) onChange(time);
+            }}
+          />
+        ))}
+      </Animated.ScrollView>
     </View>
   );
 }

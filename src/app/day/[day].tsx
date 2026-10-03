@@ -1,7 +1,8 @@
 import { router, useLocalSearchParams } from "expo-router";
-import { ChevronRight, Copy, Plus } from "lucide-react-native";
+import { ChevronRight, Copy } from "lucide-react-native";
 import { Pressable, Text, View } from "react-native";
 
+import { AddRow } from "@/components/AddRow";
 import { Button } from "@/components/Button";
 import { SheetScreen } from "@/components/SheetScreen";
 import { Toggle } from "@/components/Toggle";
@@ -56,14 +57,7 @@ export default function DaySheet() {
             ))}
 
             {nextSlot(slots) && (
-              <Pressable
-                onPress={() => router.push(`/hours?day=${day}&index=new`)}
-                accessibilityRole="button"
-                className="min-h-14 flex-row items-center justify-center gap-xs rounded-row border border-dashed border-ink-line active:bg-ink-wash"
-              >
-                <Plus color={colors.ink} size={18} strokeWidth={2.25} />
-                <Text className="font-body-bold text-body text-ink">Add hours</Text>
-              </Pressable>
+              <AddRow label="Add hours" onPress={() => router.push(`/hours?day=${day}&index=new`)} />
             )}
           </View>
 

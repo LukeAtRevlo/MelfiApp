@@ -44,7 +44,7 @@ export default function WorkingHours() {
                 accessibilityRole="radio"
                 accessibilityState={{ checked: isSelected }}
                 className={`min-h-16 flex-row items-center gap-md rounded-row border px-lg py-md ${
-                  isSelected ? "border-ink bg-white" : "border-ink-line bg-white active:bg-ink-wash"
+                  isSelected ? "border-ink bg-white active:bg-ink-wash" : "border-ink-line bg-white active:bg-ink-wash"
                 }`}
               >
                 <View className="flex-1">

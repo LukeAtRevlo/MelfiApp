@@ -66,7 +66,14 @@ async function request<T>(getToken: GetToken, method: Method, path: string, body
       body: body === undefined ? undefined : JSON.stringify(body),
       signal: controller.signal,
     });
-  } catch {
+  } catch (e) {
+    if (__DEV__) {
+      const reason = controller.signal.aborted ? `no answer within ${TIMEOUT_MS / 1000}s` : String(e);
+      console.warn(
+        `[api] ${method} ${path} couldn't reach ${BASE_URL}: ${reason}. ` +
+          "Is the backend running, is EXPO_PUBLIC_API_URL this PC's current Wi-Fi address, and is the port allowed through the firewall?",
+      );
+    }
     throw new ApiError(0, friendlyMessage(0));
   } finally {
     clearTimeout(timer);

@@ -46,7 +46,7 @@ export default function Capacity() {
               accessibilityState={{ checked: isSelected }}
               accessibilityLabel={minutes === 0 ? "No buffer" : `${minutes} minutes`}
               className={`min-h-12 flex-1 items-center justify-center rounded-pill ${
-                isSelected ? "bg-ink" : "bg-ink-wash active:bg-ink-line"
+                isSelected ? "bg-ink active:bg-ink-soft" : "bg-ink-wash active:bg-ink-line"
               }`}
             >
               <Text className={`font-body-bold text-body ${isSelected ? "text-paper" : "text-ink"}`}>

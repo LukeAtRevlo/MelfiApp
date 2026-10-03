@@ -1,6 +1,6 @@
 import { router, useLocalSearchParams } from "expo-router";
 import { Mail, MapPin, Phone, Send, Video } from "lucide-react-native";
-import { useMemo, useState } from "react";
+import { useState } from "react";
 import { Alert, Linking, Text, View } from "react-native";
 
 import { Avatar } from "@/components/Avatar";
@@ -21,8 +21,8 @@ export default function ClientSheet() {
   const { clientById, eraseClient } = useClients();
   const client = clientById(id);
   const [problem, setProblem] = useState<string>();
-  const { sessionsForWeek } = useSessions();
-  const sessions = useMemo(() => sessionsForWeek(new Date()), [sessionsForWeek]);
+  // Every loaded session still to come (up to eight weeks ahead), not just this week's
+  const { upcomingSessions: sessions } = useSessions();
 
   if (!client) {
     return (
