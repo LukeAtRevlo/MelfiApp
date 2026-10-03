@@ -1,5 +1,8 @@
-import { createContext, useContext, useMemo, type ReactNode } from "react";
+import { useAuth } from "@clerk/expo";
+import { createContext, useContext, useEffect, useMemo, type ReactNode } from "react";
 
+import { useApi } from "@/api/client";
+import { getMe, updateMe, type Me, type MeUpdate } from "@/api/me";
 import { usePersistedState } from "@/lib/storage";
 
 /** How the therapist created their account; a Google or Microsoft account can also bring its calendar */
@@ -8,11 +11,11 @@ export type SignInMethod = "apple" | "google" | "microsoft" | "email";
 export type Profile = {
   /** How clients see the therapist, e.g. "Dr Luke Padula" */
   displayName: string;
-  /** How they last signed in, so the walkthrough can offer that account's calendar */
+  /** How they signed up, so the walkthrough can offer that account's calendar */
   signInMethod?: SignInMethod;
   /**
-   * Finished the walkthrough on this phone. The account remembers it too (useAccountOnboarded),
-   * which is what counts when signing in somewhere new. Sign-in state and email come from Clerk.
+   * Finished the walkthrough. The account remembers it too (on the backend, and on Clerk via
+   * useAccountOnboarded), which is what counts when signing in on a new phone.
    */
   onboarded: boolean;
   /** Show the weekly insight card on Today */
@@ -21,6 +24,17 @@ export type Profile = {
 
 const emptyProfile: Profile = { displayName: "", onboarded: false, showInsights: true };
 
+/**
+ * The backend's copy wins. It looks the sign-in method up from Clerk; if it hasn't one yet,
+ * keep the one this phone noted at sign-up.
+ */
+const fromMe = (me: Me, current: Profile): Profile => ({
+  displayName: me.displayName ?? "",
+  signInMethod: me.signInMethod ?? current.signInMethod,
+  onboarded: me.onboarded,
+  showInsights: me.showInsights,
+});
+
 type ProfileContextValue = Profile & {
   ready: boolean;
   updateProfile: (change: Partial<Profile>) => void;
@@ -28,13 +42,55 @@ type ProfileContextValue = Profile & {
 
 const ProfileContext = createContext<ProfileContextValue | null>(null);
 
-/** The therapist's own details, saved on the device. */
+/**
+ * The therapist's own details. Saved on the device so the app opens instantly and works offline;
+ * loaded from GET /me on sign-in, and changes are sent with PATCH /me. Sign-in state and email
+ * come from Clerk.
+ */
 export function ProfileProvider({ children }: { children: ReactNode }) {
   const [profile, setProfile, ready] = usePersistedState("melfi:profile", emptyProfile);
+  const { isLoaded, isSignedIn, userId } = useAuth();
+  const api = useApi();
+
+  // Signed in (or switched account): take the backend's copy. Signed out: forget this account's details.
+  useEffect(() => {
+    // Wait for the saved copy too, or it could load over the reset below
+    if (!isLoaded || !ready) return;
+    if (!isSignedIn) {
+      setProfile(emptyProfile);
+      return;
+    }
+
+    let cancelled = false;
+    getMe(api)
+      .then((me) => {
+        if (!cancelled) setProfile((current) => fromMe(me, current));
+      })
+      .catch(() => {
+        // Offline or the backend is down: carry on with the copy saved on the device
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [isLoaded, ready, isSignedIn, userId, api, setProfile]);
 
   const value = useMemo<ProfileContextValue>(
-    () => ({ ...profile, ready, updateProfile: (change) => setProfile((p) => ({ ...p, ...change })) }),
-    [profile, ready, setProfile],
+    () => ({
+      ...profile,
+      ready,
+      updateProfile: (change) => {
+        // Show the change straight away, then save it
+        setProfile((p) => ({ ...p, ...change }));
+        if (!isSignedIn) return;
+        // signInMethod stays on the phone: the backend treats it as read-only and gets it from Clerk
+        const { signInMethod: _local, ...update }: Partial<Profile> = change;
+        if (Object.keys(update).length === 0) return;
+        updateMe(api, update satisfies MeUpdate).catch(() => {
+          // TODO: retry when back online. The device keeps the change meanwhile.
+        });
+      },
+    }),
+    [profile, ready, setProfile, api, isSignedIn],
   );
 
   return <ProfileContext.Provider value={value}>{children}</ProfileContext.Provider>;

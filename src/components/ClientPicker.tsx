@@ -1,10 +1,14 @@
+import { router } from "expo-router";
+import { UserPlus } from "lucide-react-native";
 import { useState } from "react";
 import { Pressable, Text, View } from "react-native";
 
 import { Avatar } from "@/components/Avatar";
+import { Button } from "@/components/Button";
 import { ListRow } from "@/components/ListRow";
 import { SearchField } from "@/components/SearchField";
-import { clients, type Client } from "@/data/clients";
+import type { Client } from "@/data/clients";
+import { useClients } from "@/state/clients";
 
 type ClientPickerProps = {
   value?: Client;
@@ -17,6 +21,7 @@ const MAX_MATCHES = 5;
 /** Search and pick one client. Once picked, shows them with a way to change. */
 export function ClientPicker({ value, onChange }: ClientPickerProps) {
   const [query, setQuery] = useState("");
+  const { clients, loaded } = useClients();
 
   if (value) {
     return (
@@ -35,11 +40,19 @@ export function ClientPicker({ value, onChange }: ClientPickerProps) {
     );
   }
 
+  if (loaded && clients.length === 0) {
+    return (
+      <View className="rounded-card border border-ink-line bg-white p-lg">
+        <Text className="font-body text-body text-ink-soft">No clients yet. Add someone to book them in.</Text>
+        <View className="mt-md">
+          <Button label="Add a client" variant="quiet" icon={UserPlus} onPress={() => router.push("/new-client")} />
+        </View>
+      </View>
+    );
+  }
+
   const search = query.trim().toLowerCase();
-  const matches = clients
-    .filter((client) => client.name.toLowerCase().includes(search))
-    .sort((a, b) => a.name.localeCompare(b.name))
-    .slice(0, MAX_MATCHES);
+  const matches = clients.filter((client) => client.name.toLowerCase().includes(search)).slice(0, MAX_MATCHES);
 
   return (
     <View>

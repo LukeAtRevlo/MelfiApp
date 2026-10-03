@@ -12,11 +12,13 @@ import { useFonts } from "expo-font";
 import { router, Stack } from "expo-router";
 import * as SplashScreen from "expo-splash-screen";
 import { StatusBar } from "expo-status-bar";
-import { useEffect } from "react";
+import { useEffect, useState } from "react";
 import { Pressable, Text } from "react-native";
 
-import { useAccountOnboarded } from "@/lib/auth";
+import { useInApp } from "@/lib/auth";
+import { clearRetiredStorage } from "@/lib/storage";
 import { CalendarsProvider, useCalendars } from "@/state/calendars";
+import { ClientsProvider } from "@/state/clients";
 import { ProfileProvider, useProfile } from "@/state/profile";
 import { ScheduleProvider, useSchedule } from "@/state/schedule";
 import { SessionsProvider, useSessions } from "@/state/sessions";
@@ -24,6 +26,7 @@ import { ViewDateProvider } from "@/state/viewDate";
 import { colors, fonts, fontSizes, radii } from "@/theme";
 
 SplashScreen.preventAutoHideAsync();
+clearRetiredStorage();
 
 function clerkPublishableKey(): string {
   const key = process.env.EXPO_PUBLIC_CLERK_PUBLISHABLE_KEY;
@@ -61,19 +64,23 @@ const form = (title: string) => ({
  */
 function AppStack() {
   const auth = useAuth();
-  const account = useAccountOnboarded();
+  const inApp = useInApp();
   const profile = useProfile();
   const schedule = useSchedule();
   const calendars = useCalendars();
   const sessions = useSessions();
   const ready = auth.isLoaded && profile.ready && schedule.ready && calendars.ready && sessions.ready;
-  const inApp = !!auth.isSignedIn && (account.onboarded || profile.onboarded);
+
+  // Wait only once, behind the splash screen. Later loads (after signing in, say) happen with the
+  // screens in place: unmounting the navigator then would send someone back to the start of sign-up.
+  const [started, setStarted] = useState(false);
+  if (ready && !started) setStarted(true);
 
   useEffect(() => {
-    if (ready) SplashScreen.hideAsync();
-  }, [ready]);
+    if (started) SplashScreen.hideAsync();
+  }, [started]);
 
-  if (!ready) return null;
+  if (!started) return null;
 
   return (
     <Stack
@@ -109,6 +116,7 @@ function AppStack() {
         <Stack.Screen name="book" options={form("Book a session")} />
         <Stack.Screen name="booking-link" options={form("Send a booking link")} />
         <Stack.Screen name="client/[id]" options={sheet} />
+        <Stack.Screen name="new-client" options={sheet} />
         <Stack.Screen name="connect/[provider]" options={sheet} />
       </Stack.Protected>
 
@@ -138,12 +146,14 @@ export default function RootLayout() {
       <ProfileProvider>
         <ScheduleProvider>
           <CalendarsProvider>
-            <SessionsProvider>
-              <ViewDateProvider>
-                <AppStack />
-                <StatusBar style="dark" />
-              </ViewDateProvider>
-            </SessionsProvider>
+            <ClientsProvider>
+              <SessionsProvider>
+                <ViewDateProvider>
+                  <AppStack />
+                  <StatusBar style="dark" />
+                </ViewDateProvider>
+              </SessionsProvider>
+            </ClientsProvider>
           </CalendarsProvider>
         </ScheduleProvider>
       </ProfileProvider>

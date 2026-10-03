@@ -1,0 +1,126 @@
+// The one place that talks to the melfi backend.
+// Every request carries the Clerk session token; the backend reads who's asking from it, so
+// endpoints never take a user id or email. Set EXPO_PUBLIC_API_URL in .env.local (see .env.example).
+
+import { useAuth } from "@clerk/expo";
+import { useEffect, useMemo, useRef } from "react";
+
+function apiBaseUrl(): string {
+  const url = process.env.EXPO_PUBLIC_API_URL?.replace(/\/+$/, "");
+  if (!url) throw new Error("Add EXPO_PUBLIC_API_URL to .env.local (see .env.example), then restart Expo.");
+  return url;
+}
+
+const BASE_URL = apiBaseUrl();
+
+const TIMEOUT_MS = 15_000;
+
+/**
+ * A request that didn't succeed. `status` is the HTTP status, or 0 when the backend couldn't be
+ * reached (offline, wrong address, timed out). `message` is calm and safe to show.
+ */
+export class ApiError extends Error {
+  constructor(
+    readonly status: number,
+    message: string,
+    /** The backend's own error code, if it sent `{ "code": "…" }` */
+    readonly code?: string,
+    /** The backend's explanation (plain English, but not in melfi's voice): for logs, not for screens */
+    readonly detail?: string,
+  ) {
+    super(message);
+    this.name = "ApiError";
+  }
+
+  get isOffline() {
+    return this.status === 0;
+  }
+}
+
+const friendlyMessage = (status: number) => {
+  if (status === 0) return "We couldn't reach melfi. Check your connection and try again.";
+  if (status === 401 || status === 403) return "Please sign in again to carry on.";
+  if (status === 404) return "We couldn't find that. It may have been removed.";
+  if (status === 409) return "That was changed somewhere else. Please try again.";
+  if (status === 422 || status === 400) return "Something in that didn't look quite right. Could you check it?";
+  return "Something went wrong on our side. Please try again in a moment.";
+};
+
+type Method = "GET" | "POST" | "PATCH" | "PUT" | "DELETE";
+type GetToken = () => Promise<string | null>;
+
+async function request<T>(getToken: GetToken, method: Method, path: string, body?: unknown): Promise<T> {
+  const token = await getToken();
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), TIMEOUT_MS);
+
+  let response: Response;
+  try {
+    response = await fetch(`${BASE_URL}${path}`, {
+      method,
+      headers: {
+        Accept: "application/json",
+        ...(body !== undefined && { "Content-Type": "application/json" }),
+        ...(token && { Authorization: `Bearer ${token}` }),
+      },
+      body: body === undefined ? undefined : JSON.stringify(body),
+      signal: controller.signal,
+    });
+  } catch {
+    throw new ApiError(0, friendlyMessage(0));
+  } finally {
+    clearTimeout(timer);
+  }
+
+  const text = await response.text();
+  const data = text ? safeParse(text) : undefined;
+
+  if (!response.ok) {
+    const field = (name: string) =>
+      data && typeof data === "object" && name in data ? String((data as Record<string, unknown>)[name]) : undefined;
+    const error = new ApiError(response.status, friendlyMessage(response.status), field("code"), field("message"));
+    if (__DEV__) console.warn(`[api] ${method} ${path} → ${response.status}`, error.detail ?? "");
+    throw error;
+  }
+  return data as T;
+}
+
+function safeParse(text: string): unknown {
+  try {
+    return JSON.parse(text);
+  } catch {
+    return undefined;
+  }
+}
+
+export type ApiClient = {
+  get: <T>(path: string) => Promise<T>;
+  post: <T>(path: string, body?: unknown) => Promise<T>;
+  patch: <T>(path: string, body: unknown) => Promise<T>;
+  put: <T>(path: string, body: unknown) => Promise<T>;
+  delete: <T = void>(path: string) => Promise<T>;
+};
+
+/**
+ * Requests signed with the current Clerk session. Use inside components and providers.
+ * The client stays the same between renders, so it's safe in effect dependencies.
+ */
+export function useApi(): ApiClient {
+  const { getToken } = useAuth();
+  // @clerk/expo hands out a new getToken on every render; read the latest through a ref instead
+  const getTokenRef = useRef(getToken);
+  useEffect(() => {
+    getTokenRef.current = getToken;
+  });
+
+  return useMemo(() => {
+    const token = () => getTokenRef.current();
+    return {
+      get: (path) => request(token, "GET", path),
+      post: (path, body) => request(token, "POST", path, body),
+      patch: (path, body) => request(token, "PATCH", path, body),
+      put: (path, body) => request(token, "PUT", path, body),
+      delete: (path) => request(token, "DELETE", path),
+    };
+  }, []);
+}

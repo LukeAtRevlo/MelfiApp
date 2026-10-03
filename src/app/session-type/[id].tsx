@@ -6,7 +6,7 @@ import { Button } from "@/components/Button";
 import { ChoiceChips } from "@/components/ChoiceChips";
 import { SheetScreen } from "@/components/SheetScreen";
 import { TextField } from "@/components/TextField";
-import { SESSION_LENGTH_OPTIONS, withListItem, withUsualSessionType, withoutListItem } from "@/data/schedule";
+import { SESSION_LENGTH_OPTIONS, withSessionType, withUsualSessionType, withoutSessionType } from "@/data/schedule";
 import { formatDuration } from "@/lib/dates";
 import { useSchedule } from "@/state/schedule";
 
@@ -30,7 +30,7 @@ export default function SessionTypeSheet() {
 
   const save = () => {
     const typeId = existing?.id ?? Date.now().toString(36);
-    updateSchedule((current) => withListItem(current, "sessionTypes", { id: typeId, name: trimmed, minutes }));
+    updateSchedule((current) => withSessionType(current, { id: typeId, name: trimmed, minutes }));
     router.back();
   };
 
@@ -40,7 +40,7 @@ export default function SessionTypeSheet() {
   };
 
   const remove = () => {
-    updateSchedule((current) => withoutListItem(current, "sessionTypes", existing.id));
+    updateSchedule((current) => withoutSessionType(current, existing.id));
     router.back();
   };
 

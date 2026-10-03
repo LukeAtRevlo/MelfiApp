@@ -6,6 +6,8 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { Emphasis } from "@/components/Emphasis";
 import { useTabBarInset } from "@/components/FloatingTabBar";
 import { ListRow } from "@/components/ListRow";
+import { ScheduleGate } from "@/components/ScheduleGate";
+import { ScheduleNotice } from "@/components/ScheduleNotice";
 import { WEEKDAY_NAMES, describeCancellation, describeHours, describePlaces, describeSessionTypes, sessionsThatFit, totalMinutes, usualSessionLength } from "@/data/schedule";
 import { formatDuration, fromDateKey, toDateKey } from "@/lib/dates";
 import { describeConnected, useCalendars } from "@/state/calendars";
@@ -35,7 +37,7 @@ function StatTile(props: { label: string; value: string; unit: string; onPress: 
 export default function ScheduleScreen() {
   const insets = useSafeAreaInsets();
   const tabBarInset = useTabBarInset();
-  const { schedule } = useSchedule();
+  const { schedule, loaded } = useSchedule();
   const { connections } = useCalendars();
   const { days, dailyCapacity, bufferMinutes } = schedule;
 
@@ -65,6 +67,13 @@ export default function ScheduleScreen() {
         </Text>
       </View>
 
+      {/* Problems saving; a failed load is shown in place of the hours below */}
+      {loaded && (
+        <View className="mt-xl px-xl">
+          <ScheduleNotice />
+        </View>
+      )}
+
       <View className="mt-xxl flex-row gap-md px-xl">
         <StatTile label="Daily limit" value={String(dailyCapacity)} unit="a day" onPress={() => router.push("/daily-limit")} />
         <StatTile
@@ -77,51 +86,53 @@ export default function ScheduleScreen() {
 
       <View className="mt-xxxl px-xl">
         <Text className="font-body text-caption uppercase tracking-wider text-ink-faint">Working hours</Text>
-        <View className="mt-md overflow-hidden rounded-card border border-ink-line bg-white">
-          {days.map((slots, i) => {
-            const isOff = slots.length === 0;
-            return (
-              <ListRow
-                key={WEEKDAY_NAMES[i]}
-                title={WEEKDAY_NAMES[i]}
-                subtitle={isOff ? "Day off" : describeHours(slots)}
-                value={isOff ? undefined : formatDuration(totalMinutes(slots))}
-                muted={isOff}
-                last={i === days.length - 1}
-                onPress={() => router.push(`/day/${i}`)}
-                accessibilityLabel={`${WEEKDAY_NAMES[i]}, ${isOff ? "day off" : describeHours(slots)}`}
-              />
-            );
-          })}
-        </View>
-        <Text className="mt-md font-body text-caption text-ink-muted">
-          {formatDuration(weekMinutes)} across {workingDays} {workingDays === 1 ? "day" : "days"}, room for up to{" "}
-          {weekSessions} sessions a week.
-        </Text>
-
-        <Text className="mt-xxl font-body text-caption uppercase tracking-wider text-ink-faint">One-off changes</Text>
-        <View className="mt-md overflow-hidden rounded-card border border-ink-line bg-white">
-          {changes.map(([date, slots]) => {
-            const label = fromDateKey(date).toLocaleDateString("en-GB", { weekday: "long", day: "numeric", month: "long" });
-            return (
-              <ListRow
-                key={date}
-                title={label}
-                subtitle={slots.length ? describeHours(slots) : "Day off"}
-                muted={slots.length === 0}
-                onPress={() => router.push(`/date/${date}`)}
-                accessibilityLabel={`${label}, changed to ${slots.length ? describeHours(slots) : "a day off"}`}
-              />
-            );
-          })}
-          <ListRow
-            leading={<CalendarPlus color={colors.inkMuted} size={20} strokeWidth={2} />}
-            title="Change a specific day"
-            subtitle="Different hours or a day off, just once"
-            onPress={() => router.push("/pick-date")}
-            last
-          />
-        </View>
+        <ScheduleGate>
+          <View className="mt-md overflow-hidden rounded-card border border-ink-line bg-white">
+            {days.map((slots, i) => {
+              const isOff = slots.length === 0;
+              return (
+                <ListRow
+                  key={WEEKDAY_NAMES[i]}
+                  title={WEEKDAY_NAMES[i]}
+                  subtitle={isOff ? "Day off" : describeHours(slots)}
+                  value={isOff ? undefined : formatDuration(totalMinutes(slots))}
+                  muted={isOff}
+                  last={i === days.length - 1}
+                  onPress={() => router.push(`/day/${i}`)}
+                  accessibilityLabel={`${WEEKDAY_NAMES[i]}, ${isOff ? "day off" : describeHours(slots)}`}
+                />
+              );
+            })}
+          </View>
+          <Text className="mt-md font-body text-caption text-ink-muted">
+            {formatDuration(weekMinutes)} across {workingDays} {workingDays === 1 ? "day" : "days"}, room for up to{" "}
+            {weekSessions} sessions a week.
+          </Text>
+  
+          <Text className="mt-xxl font-body text-caption uppercase tracking-wider text-ink-faint">One-off changes</Text>
+          <View className="mt-md overflow-hidden rounded-card border border-ink-line bg-white">
+            {changes.map(([date, slots]) => {
+              const label = fromDateKey(date).toLocaleDateString("en-GB", { weekday: "long", day: "numeric", month: "long" });
+              return (
+                <ListRow
+                  key={date}
+                  title={label}
+                  subtitle={slots.length ? describeHours(slots) : "Day off"}
+                  muted={slots.length === 0}
+                  onPress={() => router.push(`/date/${date}`)}
+                  accessibilityLabel={`${label}, changed to ${slots.length ? describeHours(slots) : "a day off"}`}
+                />
+              );
+            })}
+            <ListRow
+              leading={<CalendarPlus color={colors.inkMuted} size={20} strokeWidth={2} />}
+              title="Change a specific day"
+              subtitle="Different hours or a day off, just once"
+              onPress={() => router.push("/pick-date")}
+              last
+            />
+          </View>
+        </ScheduleGate>
 
         <Text className="mt-xxl font-body text-caption uppercase tracking-wider text-ink-faint">Booking</Text>
         <View className="mt-md overflow-hidden rounded-card border border-ink-line bg-white">
@@ -134,7 +145,7 @@ export default function ScheduleScreen() {
           <ListRow
             leading={<MapPin color={colors.inkMuted} size={20} strokeWidth={2} />}
             title="Places"
-            subtitle={describePlaces(schedule.places)}
+            subtitle={loaded ? describePlaces(schedule.places) : "Loading…"}
             onPress={() => router.push("/places")}
           />
           <ListRow

@@ -14,31 +14,53 @@ export default function PlacesSheet() {
   const { places } = schedule;
 
   return (
-    <SheetScreen title="Places" footer={<Button label="Done" variant="dark" fullWidth onPress={() => router.back()} />}>
+    <SheetScreen
+      title="Places"
+      footer={
+        <Button
+          label="Done"
+          variant="dark"
+          fullWidth
+          onPress={() => router.back()}
+        />
+      }
+    >
       <Text className="font-body text-body text-ink-soft">
-        Where you see clients. You can offer some or all of these when you send a booking link.
+        Where you see clients. You can offer some or all of these when you send
+        a booking link.
       </Text>
 
-      <View className="mt-lg overflow-hidden rounded-card border border-ink-line bg-white">
-        {places.map((place, i) => {
-          const Icon = place.kind === "remote" ? Video : MapPin;
-          const kind = place.kind === "remote" ? "Video call" : "In person";
-          return (
-            <ListRow
-              key={place.id}
-              leading={<Icon color={colors.inkMuted} size={20} strokeWidth={2} />}
-              title={place.name}
-              subtitle={kind}
-              onPress={() => router.push({ pathname: "/place/[id]", params: { id: place.id } })}
-              accessibilityLabel={`${place.name}, ${kind}`}
-              last={i === places.length - 1}
-            />
-          );
-        })}
-      </View>
+      {places.length > 0 && (
+        <View className="mt-lg overflow-hidden rounded-card border border-ink-line bg-white">
+          {places.map((place, i) => {
+            const Icon = place.kind === "remote" ? Video : MapPin;
+            const kind = place.kind === "remote" ? "Video call" : "In person";
+            return (
+              <ListRow
+                key={place.id}
+                leading={
+                  <Icon color={colors.inkMuted} size={20} strokeWidth={2} />
+                }
+                title={place.name}
+                subtitle={place.address ?? kind}
+                onPress={() =>
+                  router.push({
+                    pathname: "/place/[id]",
+                    params: { id: place.id },
+                  })
+                }
+                accessibilityLabel={`${place.name}, ${kind}`}
+                last={i === places.length - 1}
+              />
+            );
+          })}
+        </View>
+      )}
 
       <Pressable
-        onPress={() => router.push({ pathname: "/place/[id]", params: { id: "new" } })}
+        onPress={() =>
+          router.push({ pathname: "/place/[id]", params: { id: "new" } })
+        }
         accessibilityRole="button"
         className="mt-md min-h-14 flex-row items-center justify-center gap-xs rounded-row border border-dashed border-ink-line active:bg-ink-wash"
       >

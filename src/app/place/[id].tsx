@@ -1,12 +1,13 @@
 import { router, useLocalSearchParams } from "expo-router";
 import { useState } from "react";
-import { Text } from "react-native";
+import { Text, View } from "react-native";
 
+import { ApiError } from "@/api/client";
 import { Button } from "@/components/Button";
 import { ChoiceChips } from "@/components/ChoiceChips";
 import { SheetScreen } from "@/components/SheetScreen";
 import { TextField } from "@/components/TextField";
-import { withListItem, withoutListItem, type Place } from "@/data/schedule";
+import type { Place } from "@/data/schedule";
 import { useSchedule } from "@/state/schedule";
 
 const KINDS = [
@@ -15,55 +16,96 @@ const KINDS = [
 ] as const;
 
 /**
- * Sheet: name and kind of one place. `id` is the place to edit, or "new" to add one.
- * Changes are kept here until Save, so Cancel leaves the place as it was.
+ * Sheet: one place. `id` is the place to look at, or "new" to add one.
+ * Places can only be added for now; changing or removing them needs the backend to support it.
  */
 export default function PlaceSheet() {
   const { id } = useLocalSearchParams<{ id: string }>();
-  const { schedule, updateSchedule } = useSchedule();
-
+  const { schedule, addPlace } = useSchedule();
   const existing = schedule.places.find((p) => p.id === id);
-  const isNew = !existing;
 
-  const [name, setName] = useState(existing?.name ?? "");
-  const [kind, setKind] = useState<Place["kind"]>(existing?.kind ?? "in-person");
-  const trimmed = name.trim();
+  if (existing) return <PlaceDetails place={existing} />;
+  return <NewPlace onAdd={addPlace} />;
+}
 
-  const save = () => {
-    const placeId = existing?.id ?? Date.now().toString(36);
-    updateSchedule((current) => withListItem(current, "places", { id: placeId, name: trimmed, kind }));
-    router.back();
-  };
+function PlaceDetails({ place }: { place: Place }) {
+  return (
+    <SheetScreen title={place.name} footer={<Button label="Done" variant="dark" fullWidth onPress={() => router.back()} />}>
+      <Text className="font-body text-caption text-ink-faint">Kind</Text>
+      <Text className="mt-xs font-body text-body text-ink">{place.kind === "remote" ? "Video call" : "In person"}</Text>
+      {place.address && (
+        <>
+          <Text className="mt-lg font-body text-caption text-ink-faint">Address</Text>
+          <Text className="mt-xs font-body text-body text-ink">{place.address}</Text>
+        </>
+      )}
+      <Text className="mt-xl font-body text-caption text-ink-muted">Changing or removing places is coming soon.</Text>
+    </SheetScreen>
+  );
+}
 
-  const remove = () => {
-    updateSchedule((current) => withoutListItem(current, "places", existing!.id));
-    router.back();
+function NewPlace({ onAdd }: { onAdd: (place: Omit<Place, "id">) => Promise<Place> }) {
+  const [name, setName] = useState("");
+  const [kind, setKind] = useState<Place["kind"]>("in-person");
+  const [address, setAddress] = useState("");
+  const [saving, setSaving] = useState(false);
+  const [problem, setProblem] = useState<string>();
+
+  const isInPerson = kind === "in-person";
+  const canSave = !!name.trim() && (!isInPerson || !!address.trim()) && !saving;
+
+  const save = async () => {
+    setSaving(true);
+    setProblem(undefined);
+    try {
+      await onAdd({ name: name.trim(), kind, ...(isInPerson && { address: address.trim() }) });
+      router.back();
+    } catch (e) {
+      setProblem(e instanceof ApiError ? e.message : "We couldn't add this place. Please try again.");
+    } finally {
+      setSaving(false);
+    }
   };
 
   return (
     <SheetScreen
-      title={isNew ? "New place" : "Edit place"}
+      title="New place"
       footer={
         <>
-          <Button label="Save" variant="dark" fullWidth disabled={!trimmed} onPress={save} />
-          {!isNew && schedule.places.length > 1 && (
-            <Button label="Remove this place" variant="quiet" fullWidth onPress={remove} />
-          )}
+          <Button label={saving ? "Adding…" : "Add place"} variant="dark" fullWidth disabled={!canSave} onPress={save} />
           <Button label="Cancel" variant="quiet" fullWidth onPress={() => router.back()} />
         </>
       }
     >
-      <TextField
-        label="Name"
-        value={name}
-        onChange={setName}
-        placeholder="For example, Harley Street, Room 2"
-        autoCapitalize="words"
-        returnKeyType="done"
-      />
-
-      <Text className="mb-sm mt-xl font-body text-caption text-ink-faint">Kind</Text>
+      <Text className="mb-sm font-body text-caption text-ink-faint">Kind</Text>
       <ChoiceChips label="Kind" options={KINDS} selected={[kind]} onPress={setKind} />
+
+      <View className="mt-xl gap-lg">
+        <TextField
+          label="Name"
+          value={name}
+          onChange={setName}
+          placeholder={isInPerson ? "For example, Harley Street, Room 2" : "For example, Zoom"}
+          autoCapitalize="words"
+        />
+        {isInPerson && (
+          <TextField
+            label="Address"
+            value={address}
+            onChange={setAddress}
+            placeholder="For example, 1 Harley Street, London"
+            hint="Shown to clients once they've booked."
+            autoCapitalize="words"
+            textContentType="fullStreetAddress"
+          />
+        )}
+      </View>
+
+      {problem && (
+        <Text accessibilityLiveRegion="polite" className="mt-lg font-body-bold text-caption text-ink">
+          {problem}
+        </Text>
+      )}
     </SheetScreen>
   );
 }

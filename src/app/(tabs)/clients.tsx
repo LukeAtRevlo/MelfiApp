@@ -5,14 +5,16 @@ import { ScrollView, Text, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { Avatar } from "@/components/Avatar";
+import { Button } from "@/components/Button";
 import { Emphasis } from "@/components/Emphasis";
 import { useTabBarInset } from "@/components/FloatingTabBar";
 import { IconButton } from "@/components/IconButton";
 import { ListRow } from "@/components/ListRow";
 import { SearchField } from "@/components/SearchField";
-import { clients, nextSessionFor, type Client } from "@/data/clients";
+import { nextSessionFor, type Client } from "@/data/clients";
 import { type Session } from "@/data/sessions";
 import { describeDay } from "@/lib/dates";
+import { useClients } from "@/state/clients";
 import { useSessions } from "@/state/sessions";
 import { space } from "@/theme";
 
@@ -32,7 +34,7 @@ function ClientGroup({ title, items }: { title: string; items: ClientWithNext[] 
               key={client.id}
               leading={<Avatar name={client.name} />}
               title={client.name}
-              subtitle={when ?? `${client.sessionsSoFar} sessions so far`}
+              subtitle={when ?? client.email}
               last={i === items.length - 1}
               onPress={() => router.push(`/client/${client.id}`)}
               accessibilityLabel={`${client.name}, ${when ? `next session ${when}` : "no session booked"}`}
@@ -48,12 +50,13 @@ export default function ClientsScreen() {
   const insets = useSafeAreaInsets();
   const tabBarInset = useTabBarInset();
   const [query, setQuery] = useState("");
+  const { clients, loaded, problem, reload } = useClients();
 
   const { sessionsForWeek } = useSessions();
   const sessions = useMemo(() => sessionsForWeek(new Date()), [sessionsForWeek]);
   const withNext = useMemo(
     () => clients.map((client) => ({ client, next: nextSessionFor(client, sessions) })),
-    [sessions],
+    [clients, sessions],
   );
 
   const search = query.trim().toLowerCase();
@@ -74,11 +77,10 @@ export default function ClientsScreen() {
           <View className="flex-1">
             <Text className="font-body text-caption uppercase tracking-wider text-ink-faint">Clients</Text>
             <Text className="mt-xs font-display text-title text-ink">
-              <Emphasis>{clients.length}</Emphasis> people you support
+              <Emphasis>{clients.length}</Emphasis> {clients.length === 1 ? "person" : "people"} you support
             </Text>
           </View>
-          {/* TODO: open an add-client sheet once it exists */}
-          <IconButton icon={UserPlus} label="Add a client" />
+          <IconButton icon={UserPlus} label="Add a client" onPress={() => router.push("/new-client")} />
         </View>
 
         <View className="mt-xl px-xl">
@@ -87,7 +89,27 @@ export default function ClientsScreen() {
           <ClientGroup title="Coming up" items={comingUp} />
           <ClientGroup title="No session booked" items={notBooked} />
 
-          {matches.length === 0 && (
+          {problem && (
+            <View className="mt-xxl rounded-card border border-ink-line bg-white p-lg">
+              <Text className="font-body text-body text-ink-soft">{problem}</Text>
+              <View className="mt-md">
+                <Button label="Try again" variant="quiet" onPress={reload} />
+              </View>
+            </View>
+          )}
+
+          {loaded && !problem && clients.length === 0 && (
+            <View className="mt-xxl rounded-card border border-ink-line bg-white p-lg">
+              <Text className="font-body text-body text-ink-soft">
+                No clients yet. Add the people you see, then book them in or send a booking link.
+              </Text>
+              <View className="mt-md">
+                <Button label="Add a client" variant="quiet" icon={UserPlus} onPress={() => router.push("/new-client")} />
+              </View>
+            </View>
+          )}
+
+          {clients.length > 0 && matches.length === 0 && (
             <Text className="mt-xxl text-center font-body text-body text-ink-muted">
               No one called “{query.trim()}”.
             </Text>

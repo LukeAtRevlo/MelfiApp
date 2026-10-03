@@ -1,24 +1,26 @@
 import { router, useLocalSearchParams } from "expo-router";
 import { Mail, MapPin, Phone, Send, Video } from "lucide-react-native";
-import { useMemo } from "react";
-import { Linking, Text, View } from "react-native";
+import { useMemo, useState } from "react";
+import { Alert, Linking, Text, View } from "react-native";
 
 import { Avatar } from "@/components/Avatar";
 import { Button } from "@/components/Button";
 import { ListRow } from "@/components/ListRow";
 import { SheetScreen } from "@/components/SheetScreen";
-import { clients, nextSessionFor } from "@/data/clients";
+import { ApiError } from "@/api/client";
+import { nextSessionFor } from "@/data/clients";
 import { describeLocation } from "@/data/sessions";
-import { describeDay, fromDateKey } from "@/lib/dates";
+import { describeDay } from "@/lib/dates";
+import { useClients } from "@/state/clients";
 import { useSessions } from "@/state/sessions";
 import { colors, shadows } from "@/theme";
-
-const plural = (count: number, word: string) => `${count} ${word}${count === 1 ? "" : "s"}`;
 
 /** Sheet: one client at a glance, with their next session and how to reach them. */
 export default function ClientSheet() {
   const { id } = useLocalSearchParams<{ id: string }>();
-  const client = clients.find((c) => c.id === id);
+  const { clientById, eraseClient } = useClients();
+  const client = clientById(id);
+  const [problem, setProblem] = useState<string>();
   const { sessionsForWeek } = useSessions();
   const sessions = useMemo(() => sessionsForWeek(new Date()), [sessionsForWeek]);
 
@@ -31,7 +33,26 @@ export default function ClientSheet() {
   }
 
   const next = nextSessionFor(client, sessions);
-  const since = fromDateKey(`${client.since}-01`).toLocaleDateString("en-GB", { month: "long", year: "numeric" });
+
+  // Permanent (UK GDPR erasure), so always asked first
+  const confirmErase = () =>
+    Alert.alert(
+      `Remove ${client.firstName}?`,
+      "This permanently erases their details and all their sessions. It can't be undone.",
+      [
+        { text: "Keep", style: "cancel" },
+        {
+          text: "Remove",
+          style: "destructive",
+          onPress: () =>
+            eraseClient(client.id)
+              .then(() => router.back())
+              .catch((e: unknown) =>
+                setProblem(e instanceof ApiError ? e.message : "We couldn't remove this client. Please try again."),
+              ),
+        },
+      ],
+    );
   const LocationIcon = next?.location.kind === "remote" ? Video : MapPin;
 
   return (
@@ -55,14 +76,7 @@ export default function ClientSheet() {
         </>
       }
     >
-      <View className="flex-row items-center gap-lg">
-        <Avatar name={client.name} size="lg" />
-        <Text className="flex-1 font-body text-body text-ink-muted">
-          Client since {since}
-          {"\n"}
-          {plural(client.sessionsSoFar, "session")} so far
-        </Text>
-      </View>
+      <Avatar name={client.name} size="lg" />
 
       <View className="mt-xl rounded-card bg-white p-lg" style={next ? shadows.card : undefined}>
         <Text className="font-body text-caption text-ink-faint">Next session</Text>
@@ -88,14 +102,26 @@ export default function ClientSheet() {
           title={client.email}
           onPress={() => Linking.openURL(`mailto:${client.email}`)}
           accessibilityLabel={`Email ${client.name}, ${client.email}`}
+          last={!client.phone}
         />
-        <ListRow
-          leading={<Phone color={colors.inkMuted} size={18} strokeWidth={2} />}
-          title={client.phone}
-          onPress={() => Linking.openURL(`tel:${client.phone.replace(/\s/g, "")}`)}
-          accessibilityLabel={`Call ${client.name}, ${client.phone}`}
-          last
-        />
+        {client.phone && (
+          <ListRow
+            leading={<Phone color={colors.inkMuted} size={18} strokeWidth={2} />}
+            title={client.phone}
+            onPress={() => Linking.openURL(`tel:${client.phone!.replace(/\s/g, "")}`)}
+            accessibilityLabel={`Call ${client.name}, ${client.phone}`}
+            last
+          />
+        )}
+      </View>
+
+      <View className="mt-xl">
+        <Button label="Remove client" variant="quiet" fullWidth onPress={confirmErase} />
+        {problem && (
+          <Text accessibilityLiveRegion="polite" className="mt-sm text-center font-body-bold text-caption text-ink">
+            {problem}
+          </Text>
+        )}
       </View>
     </SheetScreen>
   );

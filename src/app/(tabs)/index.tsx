@@ -10,6 +10,7 @@ import { Emphasis } from "@/components/Emphasis";
 import { useTabBarInset } from "@/components/FloatingTabBar";
 import { IconButton } from "@/components/IconButton";
 import { InsightCard } from "@/components/InsightCard";
+import { ScheduleNotice } from "@/components/ScheduleNotice";
 import { SessionTimeline } from "@/components/SessionTimeline";
 import { WeekStrip } from "@/components/WeekStrip";
 import { getExternalEventsForWeek } from "@/data/externalEvents";
@@ -29,7 +30,7 @@ const shortDate = (date: Date) => date.toLocaleDateString("en-GB", { day: "numer
 export default function TodayScreen() {
   const insets = useSafeAreaInsets();
   const tabBarInset = useTabBarInset();
-  const { schedule } = useSchedule();
+  const { schedule, loaded: scheduleLoaded } = useSchedule();
   const { dailyCapacity } = schedule;
   const { connections, promptDismissed, dismissPrompt } = useCalendars();
   const { showInsights } = useProfile();
@@ -98,6 +99,10 @@ export default function TodayScreen() {
           <IconButton icon={CalendarSearch} label="Go to a date" onPress={() => router.push("/go-to-date")} />
           <IconButton icon={Settings} label="Settings" onPress={() => router.push("/settings")} />
         </View>
+      </View>
+
+      <View className="mt-lg px-xl">
+        <ScheduleNotice />
       </View>
 
       {/* Swipe the strip for other weeks; "Today" appears once you've moved away */}
@@ -175,25 +180,28 @@ export default function TodayScreen() {
           </Text>
         )}
 
-        {/* This day's working hours, with a shortcut to change just this date */}
-        <Pressable
-          onPress={() => router.push(`/date/${selectedDate}`)}
-          disabled={!canChangeDay}
-          accessibilityRole="button"
-          accessibilityLabel={`Working hours ${when}: ${hoursText}${dayChanged ? ", changed" : ""}`}
-          accessibilityHint={canChangeDay ? "Change the hours for this day only" : undefined}
-          className="mt-md min-h-11 flex-row flex-wrap items-center gap-sm self-start active:opacity-60"
-        >
-          <Clock color={colors.inkMuted} size={16} strokeWidth={2} />
-          <Text className="font-body text-body text-ink-muted">{hoursText}</Text>
-          {dayChanged && <Badge label="Changed" tone="emphasis" />}
-          {canChangeDay && (
-            <View className="flex-row items-center">
-              <Text className="font-body-bold text-body text-ink">Change</Text>
-              <ChevronRight color={colors.ink} size={16} strokeWidth={2.25} />
-            </View>
-          )}
-        </Pressable>
+        {/* This day's working hours, with a shortcut to change just this date. Hidden until the real hours
+            have loaded; the notice at the top explains if they can't */}
+        {scheduleLoaded && (
+          <Pressable
+            onPress={() => router.push(`/date/${selectedDate}`)}
+            disabled={!canChangeDay}
+            accessibilityRole="button"
+            accessibilityLabel={`Working hours ${when}: ${hoursText}${dayChanged ? ", changed" : ""}`}
+            accessibilityHint={canChangeDay ? "Change the hours for this day only" : undefined}
+            className="mt-md min-h-11 flex-row flex-wrap items-center gap-sm self-start active:opacity-60"
+          >
+            <Clock color={colors.inkMuted} size={16} strokeWidth={2} />
+            <Text className="font-body text-body text-ink-muted">{hoursText}</Text>
+            {dayChanged && <Badge label="Changed" tone="emphasis" />}
+            {canChangeDay && (
+              <View className="flex-row items-center">
+                <Text className="font-body-bold text-body text-ink">Change</Text>
+                <ChevronRight color={colors.ink} size={16} strokeWidth={2.25} />
+              </View>
+            )}
+          </Pressable>
+        )}
 
         <View className="mt-xxxl">
           <SessionTimeline

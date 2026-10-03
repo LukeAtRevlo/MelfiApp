@@ -1,15 +1,19 @@
 import { createContext, useCallback, useContext, useMemo, type ReactNode } from "react";
 
 import { getExternalEventsForWeek } from "@/data/externalEvents";
-import { getSessionsForWeek, statusAt, type Session } from "@/data/sessions";
+import { statusAt, type Session } from "@/data/sessions";
 import { freeStartTimes } from "@/lib/availability";
 import { fromDateKey, startOfWeek, toDateKey } from "@/lib/dates";
 import { usePersistedState } from "@/lib/storage";
 import { useCalendars } from "@/state/calendars";
+import { useClients } from "@/state/clients";
 import { useSchedule } from "@/state/schedule";
 
-/** A session booked in the app; its status is worked out when it's read */
-export type BookedSession = Omit<Session, "status">;
+/**
+ * A session as it's saved on the phone. Privacy: only the client's id, never their name; the name
+ * is looked up from the client list (held in memory) when shown. The status is worked out when read.
+ */
+export type BookedSession = Omit<Session, "status" | "clientName">;
 
 /**
  * Times offered to one client through a magic link. Only an id is in the link itself;
@@ -29,7 +33,7 @@ export type BookingLink = {
 type SessionsState = { booked: BookedSession[]; links: BookingLink[] };
 
 type SessionsContextValue = {
-  /** Every session in the week containing `date`: sample ones plus those booked in the app */
+  /** Every session in the week containing `date` */
   sessionsForWeek: (date: Date) => Session[];
   /** Start times on a date where a session of `length` minutes fits */
   freeTimesOn: (dateKey: string, length: number) => number[];
@@ -44,21 +48,26 @@ const SessionsContext = createContext<SessionsContextValue | null>(null);
 
 const initialState: SessionsState = { booked: [], links: [] };
 
-/** Sessions and booking links for the whole app, saved on the device until the real diary exists. */
+/** Sessions and booking links for the whole app, saved on the phone until the backend has /sessions. */
 export function SessionsProvider({ children }: { children: ReactNode }) {
-  const [state, setState, ready] = usePersistedState("melfi:sessions", initialState);
+  // v2: sessions no longer carry client names, and the sample clients are gone
+  const [state, setState, ready] = usePersistedState("melfi:sessions:v2", initialState);
+  const { clientById } = useClients();
   const { schedule } = useSchedule();
   const { connections } = useCalendars();
 
   const sessionsForWeek = useCallback(
     (date: Date) => {
       const weekKey = toDateKey(startOfWeek(date));
-      const booked = state.booked
+      return state.booked
         .filter((s) => toDateKey(startOfWeek(fromDateKey(s.date))) === weekKey)
-        .map((s) => ({ ...s, status: statusAt(s.date, s.startsAt, s.durationMinutes) }));
-      return [...getSessionsForWeek(date), ...booked];
+        .map((s) => ({
+          ...s,
+          clientName: clientById(s.clientId)?.name ?? "Client",
+          status: statusAt(s.date, s.startsAt, s.durationMinutes),
+        }));
     },
-    [state.booked],
+    [state.booked, clientById],
   );
 
   const freeTimesOn = useCallback(

@@ -1,0 +1,72 @@
+// Between the backend's schedule shapes and the app's.
+// The app keeps times as minutes since midnight and weekdays as Monday 0 … Sunday 6; the backend
+// uses "H:mm" and "MONDAY" … "SUNDAY". A day off is [] in the app and `unavailable: true` on an override.
+
+import type { ApiLocation, NewLocation } from "@/api/locations";
+import { API_WEEKDAYS, type ApiOverride, type ApiSchedule, type ApiSlot, type ApiWeekday, type NewOverride } from "@/api/schedule";
+import type { Place, TimeSlot } from "@/data/schedule";
+import { formatTime, minutesSinceMidnight } from "@/lib/dates";
+
+export const placeFromApi = (location: ApiLocation): Place => ({
+  id: location.id,
+  name: location.name,
+  kind: location.type === "REMOTE" ? "remote" : "in-person",
+  address: location.address ?? undefined,
+});
+
+export const placeToApi = (place: Omit<Place, "id">): NewLocation =>
+  place.kind === "remote"
+    ? { type: "REMOTE", name: place.name }
+    : { type: "IN_PERSON", name: place.name, address: place.address ?? "" };
+
+const slotFromApi = (slot: ApiSlot): TimeSlot => ({
+  start: minutesSinceMidnight(slot.startTime),
+  end: minutesSinceMidnight(slot.endTime),
+});
+
+/**
+ * Every slot offers every place for now: the app doesn't choose places per block of hours yet,
+ * and the backend needs at least one on each slot.
+ */
+const slotToApi = (placeIds: string[]) => (slot: TimeSlot): ApiSlot => ({
+  startTime: formatTime(slot.start),
+  endTime: formatTime(slot.end),
+  locationIds: [...placeIds].sort(),
+});
+
+export const daysFromApi = (schedule: ApiSchedule): TimeSlot[][] =>
+  API_WEEKDAYS.map((day) => (schedule.slots[day] ?? []).map(slotFromApi));
+
+export function daysToApi(days: TimeSlot[][], placeIds: string[]): Record<ApiWeekday, ApiSlot[]> {
+  const toSlot = slotToApi(placeIds);
+  return Object.fromEntries(API_WEEKDAYS.map((day, i) => [day, days[i].map(toSlot)])) as Record<ApiWeekday, ApiSlot[]>;
+}
+
+export const overrideFromApi = (override: ApiOverride): TimeSlot[] =>
+  override.unavailable ? [] : override.slots.map(slotFromApi);
+
+export const overrideToApi = (date: string, slots: TimeSlot[], placeIds: string[]): NewOverride =>
+  slots.length === 0 ? { date, unavailable: true } : { date, unavailable: false, slots: slots.map(slotToApi(placeIds)) };
+
+/** True when any block of hours needs a place but there isn't one yet */
+export const needsPlace = (slotsByDay: TimeSlot[][], placeIds: string[]) =>
+  placeIds.length === 0 && slotsByDay.some((slots) => slots.length > 0);
+
+const normaliseSlot = (slot: ApiSlot): ApiSlot => ({
+  startTime: formatTime(minutesSinceMidnight(slot.startTime)),
+  endTime: formatTime(minutesSinceMidnight(slot.endTime)),
+  locationIds: [...slot.locationIds].sort(),
+});
+
+/** The week as the server has it, in the same form as daysToApi, so the two can be compared */
+export const normaliseApiDays = (schedule: ApiSchedule): Record<ApiWeekday, ApiSlot[]> =>
+  Object.fromEntries(API_WEEKDAYS.map((day) => [day, (schedule.slots[day] ?? []).map(normaliseSlot)])) as Record<
+    ApiWeekday,
+    ApiSlot[]
+  >;
+
+/** An override as the server has it, in the same form as overrideToApi (its reason is left out) */
+export const normaliseApiOverride = (override: ApiOverride): NewOverride =>
+  override.unavailable
+    ? { date: override.date, unavailable: true }
+    : { date: override.date, unavailable: false, slots: override.slots.map(normaliseSlot) };

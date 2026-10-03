@@ -1,3 +1,4 @@
+import { useClerk } from "@clerk/expo";
 import { router } from "expo-router";
 import { useState } from "react";
 import { Text, View } from "react-native";
@@ -10,18 +11,27 @@ import { useProfile } from "@/state/profile";
 import { shadows } from "@/theme";
 
 export default function DisplayName() {
+  const { signOut } = useClerk();
   const { displayName, updateProfile } = useProfile();
   const [value, setValue] = useState(displayName);
   const name = value.trim();
 
+  // Signed in with the wrong account partway through: sign out and start again
+  const switchAccount = async () => {
+    await signOut();
+    router.replace("/onboarding");
+  };
+
   const next = () => {
     updateProfile({ displayName: name });
-    router.push("/onboarding/hours");
+    router.push("/onboarding/places");
   };
 
   return (
     <OnboardingScreen
-      step={2}
+      step={1}
+      // Signed in by now, so there's no going back to the sign-in screen
+      canGoBack={false}
       title={
         <>
           How should clients <Emphasis>see you</Emphasis>?
@@ -29,12 +39,10 @@ export default function DisplayName() {
       }
       lead="This is the name on your booking page and in messages to clients."
       footer={
-        <Button
-          label="Continue"
-          fullWidth
-          disabled={name.length < 2}
-          onPress={next}
-        />
+        <>
+          <Button label="Continue" fullWidth disabled={name.length < 2} onPress={next} />
+          <Button label="Use a different account" variant="quiet" fullWidth onPress={switchAccount} />
+        </>
       }
     >
       <TextField

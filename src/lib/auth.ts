@@ -3,13 +3,14 @@
 // in-app browser (useSSO), which also works in Expo Go. Native Apple and Google sheets
 // (@clerk/expo/apple, @clerk/expo/google) can replace this later; they need a development build.
 
-import { isClerkAPIResponseError, useUser } from "@clerk/expo";
+import { getClerkInstance, isClerkAPIResponseError, useAuth, useUser } from "@clerk/expo";
 import { useSSO } from "@clerk/expo/experimental";
+import { router } from "expo-router";
 import { useCallback, useEffect } from "react";
 import { Platform } from "react-native";
 import * as WebBrowser from "expo-web-browser";
 
-import type { SignInMethod } from "@/state/profile";
+import { useProfile, type SignInMethod } from "@/state/profile";
 
 export const CODE_LENGTH = 6;
 
@@ -62,13 +63,13 @@ export function clerkErrorCode(error: unknown): string | undefined {
   return undefined;
 }
 
-/** A calm sentence for a failed step; never Clerk's raw wording. */
+/** A calm sentence for a failed step; never Clerk's raw wording. Development builds log the real error. */
 export function describeAuthError(error: unknown): string {
+  if (__DEV__) {
+    const detail = isClerkAPIResponseError(error) ? error.errors[0] : error;
+    console.warn("[auth]", clerkErrorCode(error) ?? "no code", detail);
+  }
   switch (clerkErrorCode(error)) {
-    case "form_identifier_not_found":
-      return "There's no melfi account with that email yet. Could you create one instead?";
-    case "form_identifier_exists":
-      return "There's already an account with that email. Try signing in.";
     case "form_param_format_invalid":
       return "That email doesn't look quite right. Could you check it?";
     case "form_code_incorrect":
@@ -76,7 +77,8 @@ export function describeAuthError(error: unknown): string {
     case "verification_expired":
       return "That code has expired. Ask for a new one below.";
     case "too_many_requests":
-      return "Too many tries for now. Please wait a minute and try again.";
+    case "rate_limit_exceeded":
+      return "Too many tries for now. Please wait a few minutes and try again.";
     default:
       return "Something went wrong there. Please try again.";
   }
@@ -99,4 +101,39 @@ export function useAccountOnboarded() {
   );
 
   return { onboarded, setOnboarded };
+}
+
+/** Signed in and through the walkthrough (on this phone or on the account), so the diary can open. */
+export function useInApp() {
+  const { isSignedIn } = useAuth();
+  const { onboarded: accountOnboarded } = useAccountOnboarded();
+  const { onboarded } = useProfile();
+  return !!isSignedIn && (accountOnboarded || onboarded);
+}
+
+/**
+ * Whether the account that just signed in has finished the walkthrough before. Read straight from
+ * Clerk because hooks only catch up on the next render, too late to decide where to go next.
+ */
+const justSignedInAccountIsOnboarded = () => getClerkInstance().user?.unsafeMetadata.onboarded === true;
+
+/**
+ * Where to go once signed in, the same for every way in: someone who has finished the walkthrough
+ * goes to their diary (the root layout opens it); anyone new, or who stopped partway, starts it.
+ */
+export function useContinueAfterSignIn() {
+  const { updateProfile } = useProfile();
+
+  return useCallback(
+    (method: SignInMethod) => {
+      if (justSignedInAccountIsOnboarded()) {
+        // TODO: load their schedule and sessions from the server once those endpoints exist
+        updateProfile({ signInMethod: method, onboarded: true });
+        return;
+      }
+      updateProfile({ signInMethod: method, onboarded: false });
+      router.push("/onboarding/name");
+    },
+    [updateProfile],
+  );
 }

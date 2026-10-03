@@ -9,8 +9,8 @@ export type TimeSlot = { start: number; end: number };
 
 export type SessionType = { id: string; name: string; minutes: number };
 
-/** Where sessions happen: a room or practice, or a video call */
-export type Place = { id: string; name: string; kind: "in-person" | "remote" };
+/** Where sessions happen: a room or practice (with its address), or a video call */
+export type Place = { id: string; name: string; kind: "in-person" | "remote"; address?: string };
 
 export type WeeklySchedule = {
   /** Monday (0) to Sunday (6); an empty list is a day off */
@@ -21,7 +21,7 @@ export type WeeklySchedule = {
   bufferMinutes: number;
   /** What clients can book. The first is the usual session, used to plan how many fit in a day. */
   sessionTypes: SessionType[];
-  /** Where sessions can happen */
+  /** Where sessions can happen. Kept on the server; added with useSchedule().addPlace */
   places: Place[];
   /** Clients can cancel or move a session themselves until this many hours before it; 0 is any time */
   cancellationHours: number;
@@ -49,10 +49,7 @@ export const defaultSchedule: WeeklySchedule = {
   dailyCapacity: 4,
   bufferMinutes: 15,
   sessionTypes: [{ id: "session", name: "Session", minutes: 50 }],
-  places: [
-    { id: "practice", name: "Your practice", kind: "in-person" },
-    { id: "video", name: "Video call", kind: "remote" },
-  ],
+  places: [],
   cancellationHours: 24,
 };
 
@@ -83,24 +80,21 @@ export const describeSessionTypes = (types: SessionType[]) =>
 export const describeCancellation = (hours: number) =>
   hours === 0 ? "Any time before the session" : `Up to ${hours} hours before`;
 
-type Listed = "sessionTypes" | "places";
-
-/** Add a session type or place, or replace the one with the same id. */
-export function withListItem<K extends Listed>(
-  schedule: WeeklySchedule,
-  list: K,
-  item: WeeklySchedule[K][number],
-): WeeklySchedule {
-  const items = schedule[list] as WeeklySchedule[K][number][];
-  const exists = items.some((i) => i.id === item.id);
-  return { ...schedule, [list]: exists ? items.map((i) => (i.id === item.id ? item : i)) : [...items, item] };
+/** Add a session type, or replace the one with the same id. */
+export function withSessionType(schedule: WeeklySchedule, type: SessionType): WeeklySchedule {
+  const exists = schedule.sessionTypes.some((t) => t.id === type.id);
+  return {
+    ...schedule,
+    sessionTypes: exists
+      ? schedule.sessionTypes.map((t) => (t.id === type.id ? type : t))
+      : [...schedule.sessionTypes, type],
+  };
 }
 
-/** Remove a session type or place, always keeping at least one. */
-export function withoutListItem(schedule: WeeklySchedule, list: Listed, id: string): WeeklySchedule {
-  const items = schedule[list] as { id: string }[];
-  if (items.length <= 1) return schedule;
-  return { ...schedule, [list]: items.filter((i) => i.id !== id) };
+/** Remove a session type, always keeping at least one. */
+export function withoutSessionType(schedule: WeeklySchedule, id: string): WeeklySchedule {
+  if (schedule.sessionTypes.length <= 1) return schedule;
+  return { ...schedule, sessionTypes: schedule.sessionTypes.filter((t) => t.id !== id) };
 }
 
 /** Make a session type the usual one by moving it to the top. */
@@ -111,7 +105,8 @@ export function withUsualSessionType(schedule: WeeklySchedule, id: string): Week
 }
 
 /** "Your practice · Video call" */
-export const describePlaces = (places: Place[]) => places.map((place) => place.name).join(" · ");
+export const describePlaces = (places: Place[]) =>
+  places.length ? places.map((place) => place.name).join(" · ") : "Add where you see clients";
 
 export function totalMinutes(slots: TimeSlot[]) {
   return slots.reduce((sum, slot) => sum + slot.end - slot.start, 0);

@@ -4,14 +4,16 @@ import { useState } from "react";
 import { ScrollView, Share, Text, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
+import { AddPlaceNotice } from "@/components/AddPlaceNotice";
 import { Button } from "@/components/Button";
 import { ChoiceChips, toggleChoice } from "@/components/ChoiceChips";
 import { ClientPicker } from "@/components/ClientPicker";
 import { FormSection } from "@/components/FormSection";
-import { clients, type Client } from "@/data/clients";
+import { ScheduleGate } from "@/components/ScheduleGate";
 import { hoursForDate } from "@/data/schedule";
 import { addDays, formatDuration, toDateKey } from "@/lib/dates";
 import { useProfile } from "@/state/profile";
+import { useClients } from "@/state/clients";
 import { useSchedule } from "@/state/schedule";
 import { useSessions } from "@/state/sessions";
 import { space } from "@/theme";
@@ -38,14 +40,18 @@ const plural = (count: number, word: string) => `${count} ${word}${count === 1 ?
 export default function BookingLinkScreen() {
   const params = useLocalSearchParams<{ clientId?: string }>();
   const insets = useSafeAreaInsets();
-  const { schedule } = useSchedule();
+  const { schedule, loaded } = useSchedule();
   const { displayName } = useProfile();
   const { freeTimesOn, addLink } = useSessions();
   const now = new Date();
 
-  const [client, setClient] = useState<Client | undefined>(() => clients.find((c) => c.id === params.clientId));
+  const { clientById } = useClients();
+  const [clientId, setClientId] = useState(params.clientId);
+  const client = clientById(clientId);
   const [typeIds, setTypeIds] = useState([schedule.sessionTypes[0].id]);
-  const [placeIds, setPlaceIds] = useState(() => schedule.places.map((p) => p.id));
+  // Every place until some are picked, so places added meanwhile are offered too
+  const [pickedPlaceIds, setPickedPlaceIds] = useState<string[]>();
+  const placeIds = pickedPlaceIds ?? schedule.places.map((p) => p.id);
   const [daysChoice, setDaysChoice] = useState<DaysChoice>(14);
 
   const offeredTypes = schedule.sessionTypes.filter((t) => typeIds.includes(t.id));
@@ -60,7 +66,8 @@ export default function BookingLinkScreen() {
   const freeDays = freeByDate.filter((n) => n > 0).length;
 
   const firstName = client?.name.split(" ")[0];
-  const canShare = !!client && freeTimes > 0;
+  // Free times come from the real hours, so nothing is offered until they've loaded
+  const canShare = loaded && !!client && placeIds.length > 0 && freeTimes > 0;
 
   const share = async () => {
     if (!client) return;
@@ -86,7 +93,7 @@ export default function BookingLinkScreen() {
       <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={{ paddingBottom: space.xxl }}>
         <FormSection title="Client">
           <View className="px-xl">
-            <ClientPicker value={client} onChange={setClient} />
+            <ClientPicker value={client} onChange={(c) => setClientId(c?.id)} />
           </View>
         </FormSection>
 
@@ -106,13 +113,17 @@ export default function BookingLinkScreen() {
 
         <FormSection title="Places to offer">
           <View className="px-xl">
-            <ChoiceChips
-              label="Places to offer"
-              multiple
-              options={schedule.places.map((p) => ({ value: p.id, label: p.name }))}
-              selected={placeIds}
-              onPress={(id) => setPlaceIds((current) => toggleChoice(current, id))}
-            />
+            {schedule.places.length > 0 ? (
+              <ChoiceChips
+                label="Places to offer"
+                multiple
+                options={schedule.places.map((p) => ({ value: p.id, label: p.name }))}
+                selected={placeIds}
+                onPress={(id) => setPickedPlaceIds(toggleChoice(placeIds, id))}
+              />
+            ) : (
+              <AddPlaceNotice />
+            )}
           </View>
         </FormSection>
 
@@ -123,11 +134,13 @@ export default function BookingLinkScreen() {
         </FormSection>
 
         <View className="mt-xxl px-xl">
-          <Text accessibilityLiveRegion="polite" className="font-body text-body text-ink-soft">
-            {freeTimes > 0
-              ? `${firstName ?? "Your client"} will see ${plural(freeTimes, "free time")} across ${plural(freeDays, "day")}, and can pick one.`
-              : "There's no free time on those days yet. Could you offer more days, or open more hours in Schedule?"}
-          </Text>
+          <ScheduleGate>
+            <Text accessibilityLiveRegion="polite" className="font-body text-body text-ink-soft">
+              {freeTimes > 0
+                ? `${firstName ?? "Your client"} will see ${plural(freeTimes, "free time")} across ${plural(freeDays, "day")}, and can pick one.`
+                : "There's no free time on those days yet. Could you offer more days, or open more hours in Schedule?"}
+            </Text>
+          </ScheduleGate>
         </View>
       </ScrollView>
 

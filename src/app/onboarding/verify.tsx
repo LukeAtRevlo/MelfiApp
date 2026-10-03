@@ -7,18 +7,18 @@ import { Button } from "@/components/Button";
 import { CodeInput } from "@/components/CodeInput";
 import { Emphasis } from "@/components/Emphasis";
 import { OnboardingScreen } from "@/components/OnboardingScreen";
-import { CODE_LENGTH, RESEND_AFTER_SECONDS, describeAuthError } from "@/lib/auth";
-import { useProfile } from "@/state/profile";
+import { CODE_LENGTH, RESEND_AFTER_SECONDS, describeAuthError, useContinueAfterSignIn } from "@/lib/auth";
 
 /**
- * The 6-digit email code, for both sign-up (then the walkthrough) and sign-in (then the app).
- * The sign-up or sign-in started on the previous screen lives on Clerk's client, so it carries over.
+ * The 6-digit email code. `mode` says whether the previous screen started a sign-in (known email)
+ * or a sign-up (new email); that lives on Clerk's client, so it carries over. Either way, the
+ * same rule then decides between the walkthrough and the diary.
  */
 export default function Verify() {
   const params = useLocalSearchParams<{ email: string; mode: string }>();
   const email = params.email ?? "";
   const isSignUp = params.mode !== "sign-in";
-  const { updateProfile } = useProfile();
+  const continueAfterSignIn = useContinueAfterSignIn();
   const { signUp, fetchStatus: signUpStatus } = useSignUp();
   const { signIn, fetchStatus: signInStatus } = useSignIn();
   const busy = signUpStatus === "fetching" || signInStatus === "fetching";
@@ -51,22 +51,17 @@ export default function Verify() {
       if (verifyError) return setError(describeAuthError(verifyError));
       if (signUp.status !== "complete") return setError(describeAuthError(undefined));
       await signUp.finalize();
-      updateProfile({ signInMethod: "email" });
-      router.push("/onboarding/name");
     } else {
       const { error: verifyError } = await signIn.emailCode.verifyCode({ code });
       if (verifyError) return setError(describeAuthError(verifyError));
       if (signIn.status !== "complete") return setError(describeAuthError(undefined));
-      // Returning therapist: finishing flips the root layout's guard, which opens Today.
-      // TODO: load their profile and schedule from the server once it exists
-      updateProfile({ signInMethod: "email", onboarded: true });
       await signIn.finalize();
     }
+    continueAfterSignIn("email");
   };
 
   return (
     <OnboardingScreen
-      step={isSignUp ? 1 : undefined}
       title={
         <>
           Check your <Emphasis>email</Emphasis>.
