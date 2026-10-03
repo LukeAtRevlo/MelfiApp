@@ -2,16 +2,28 @@ import AsyncStorage from "@react-native-async-storage/async-storage";
 import { useEffect, useRef, useState, type Dispatch, type SetStateAction } from "react";
 
 /**
+ * For testing against the backend: EXPO_PUBLIC_DISABLE_LOCAL_STORAGE=true in .env.local stops the app
+ * reading or saving anything on the phone, so every start is clean. Sign-in still persists (Clerk).
+ */
+export const LOCAL_STORAGE_DISABLED = process.env.EXPO_PUBLIC_DISABLE_LOCAL_STORAGE === "true";
+
+if (__DEV__ && LOCAL_STORAGE_DISABLED) {
+  console.warn("[storage] Local storage is off (EXPO_PUBLIC_DISABLE_LOCAL_STORAGE). Nothing is saved on this phone.");
+}
+
+/**
  * State that survives restarts, saved on the device under `key`.
  * `ready` is false until the saved value has loaded, so screens don't flash the defaults.
  * Saved objects are merged over `initial`, so fields added later get their defaults.
+ * With local storage off, it's plain in-memory state that starts from `initial`.
  */
 export function usePersistedState<T>(key: string, initial: T): [T, Dispatch<SetStateAction<T>>, boolean] {
   const [value, setValue] = useState(initial);
-  const [ready, setReady] = useState(false);
+  const [ready, setReady] = useState(LOCAL_STORAGE_DISABLED);
   const initialRef = useRef(initial);
 
   useEffect(() => {
+    if (LOCAL_STORAGE_DISABLED) return;
     let cancelled = false;
     AsyncStorage.getItem(key)
       .then((raw) => {
@@ -33,7 +45,7 @@ export function usePersistedState<T>(key: string, initial: T): [T, Dispatch<SetS
   }, [key]);
 
   useEffect(() => {
-    if (ready) AsyncStorage.setItem(key, JSON.stringify(value)).catch(() => {});
+    if (ready && !LOCAL_STORAGE_DISABLED) AsyncStorage.setItem(key, JSON.stringify(value)).catch(() => {});
   }, [key, ready, value]);
 
   return [value, setValue, ready];
