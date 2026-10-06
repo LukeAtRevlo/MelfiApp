@@ -1,13 +1,15 @@
 import { router } from "expo-router";
 import { CalendarDays, CalendarSearch, ChevronRight, Clock, Settings, X } from "lucide-react-native";
 import { useCallback, useEffect, useState } from "react";
-import { Pressable, ScrollView, Text, View } from "react-native";
+import { Pressable, RefreshControl, ScrollView, Text, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { Badge } from "@/components/Badge";
 import { Button } from "@/components/Button";
 import { Emphasis } from "@/components/Emphasis";
 import { FadeIn, directionBetween, type FadeDirection } from "@/components/FadeIn";
+import { GettingStarted } from "@/components/GettingStarted";
+import { NextSessionCard } from "@/components/NextSessionCard";
 import { useTabBarInset } from "@/components/FloatingTabBar";
 import { IconButton } from "@/components/IconButton";
 import { InsightCard } from "@/components/InsightCard";
@@ -19,10 +21,11 @@ import { WeekStrip } from "@/components/WeekStrip";
 import { getExternalEventsForWeek } from "@/data/externalEvents";
 import { describeHours, hoursForDate, isChanged } from "@/data/schedule";
 import { countByDate, sortByStartTime } from "@/data/sessions";
-import { addDays, fromDateKey, startOfWeek, toDateKey, weekDays } from "@/lib/dates";
+import { addDays, fromDateKey, relativeDay, startOfWeek, toDateKey, weekDays } from "@/lib/dates";
 import { getWeekInsight } from "@/lib/insights";
 import { useCalendars } from "@/state/calendars";
 import { useProfile } from "@/state/profile";
+import { usePullToRefresh } from "@/state/refresh";
 import { useSchedule } from "@/state/schedule";
 import { useSessions } from "@/state/sessions";
 import { useViewDate } from "@/state/viewDate";
@@ -32,6 +35,7 @@ const shortDate = (date: Date) => date.toLocaleDateString("en-GB", { day: "numer
 
 export default function TodayScreen() {
   const insets = useSafeAreaInsets();
+  const { refreshing, onRefresh } = usePullToRefresh();
   const tabBarInset = useTabBarInset();
   const { schedule, loaded: scheduleLoaded } = useSchedule();
   const { dailyCapacity } = schedule;
@@ -48,7 +52,7 @@ export default function TodayScreen() {
   if (dateMove.date !== selectedDate) {
     setDateMove({ date: selectedDate, direction: directionBetween(dateMove.date, selectedDate) });
   }
-  const { sessionsForWeek, weekStatus, requestWeeks } = useSessions();
+  const { sessionsForWeek, weekStatus, requestWeeks, upcomingSessions } = useSessions();
   useEffect(() => {
     const day = fromDateKey(selectedDate);
     requestWeeks([addDays(day, -7), day, addDays(day, 7)]);
@@ -79,6 +83,8 @@ export default function TodayScreen() {
   );
   const events = weekEvents.filter((e) => e.date === selectedDate);
   const nextSession = isToday ? sessions.find((s) => s.status === "upcoming") : undefined;
+  // The soonest session on a later day than the one showing (loaded up to eight weeks ahead)
+  const nextAfter = upcomingSessions.find((s) => s.date > selectedDate);
   const showCalendarPrompt = connections.length === 0 && !promptDismissed;
 
   const dayHours = hoursForDate(schedule, selectedDate);
@@ -86,13 +92,9 @@ export default function TodayScreen() {
   const hoursText = dayHours.length ? describeHours(dayHours) : "Day off";
   const canChangeDay = selectedDate >= today;
 
-  const dateLabel = selectedDay.toLocaleDateString("en-GB", {
-    weekday: "long",
-    day: "numeric",
-    month: "long",
-  });
-  const todayWeekday = now.toLocaleDateString("en-GB", { weekday: "long" });
-  const todayDate = now.toLocaleDateString("en-GB", { day: "numeric", month: "long" });
+  // The header follows the day being shown, with how far it is from today above it
+  const shownWeekday = selectedDay.toLocaleDateString("en-GB", { weekday: "long" });
+  const shownDate = selectedDay.toLocaleDateString("en-GB", { day: "numeric", month: "long" });
   const when = isToday
     ? "today"
     : `on ${selectedDay.toLocaleDateString("en-GB", { weekday: "long" })}`;
@@ -100,6 +102,7 @@ export default function TodayScreen() {
   return (
     <ScrollView
       className="flex-1 bg-paper"
+      refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor={colors.ink} />}
       contentContainerStyle={{
         paddingTop: insets.top + space.lg,
         paddingBottom: tabBarInset,
@@ -107,9 +110,11 @@ export default function TodayScreen() {
     >
       <View className="flex-row items-center justify-between gap-md px-xl">
         <View className="flex-1">
-          <Text className="font-body text-caption uppercase tracking-wider text-ink-faint">Today</Text>
-          <Text className="mt-xs font-display text-title text-ink">
-            {todayWeekday} <Emphasis>{todayDate}</Emphasis>
+          <Text className="font-body text-caption uppercase tracking-wider text-ink-faint">
+            {relativeDay(selectedDate, now)}
+          </Text>
+          <Text accessibilityRole="header" accessibilityLiveRegion="polite" className="mt-xs font-display text-title text-ink">
+            {shownWeekday} <Emphasis>{shownDate}</Emphasis>
           </Text>
         </View>
         <View className="flex-row gap-sm">
@@ -156,6 +161,9 @@ export default function TodayScreen() {
         </View>
       )}
 
+      {/* New accounts: add a client, then book. Hides itself once both are done */}
+      <GettingStarted />
+
       {/* Shown once, until a calendar is connected or the card is dismissed */}
       {showCalendarPrompt && (
         <View className={`mx-xl rounded-card border border-ink-line bg-white p-lg ${showInsights && isThisWeek && insightReady ? "mt-md" : "mt-xxl"}`}>
@@ -186,13 +194,6 @@ export default function TodayScreen() {
         direction={dateMove.direction}
         style={{ marginTop: space.xxxl, paddingHorizontal: space.xl }}
       >
-        {/* The header already names today, so only label other days */}
-        {!isToday && (
-          <Text className="mb-sm font-body text-caption uppercase tracking-wider text-ink-faint">
-            {dateLabel}
-          </Text>
-        )}
-
         <SessionsGate date={selectedDate}>
           {sessions.length === 0 ? (
             <Text className="font-display text-heading text-ink">
@@ -226,6 +227,13 @@ export default function TodayScreen() {
                 </View>
               )}
             </Pressable>
+          )}
+
+          {/* A clear day: point to the next session after it, so there's always somewhere to go */}
+          {sessions.length === 0 && nextAfter && (
+            <View className="mt-xl">
+              <NextSessionCard session={nextAfter} onPress={() => setSelectedDate(nextAfter.date)} />
+            </View>
           )}
 
           <View className="mt-xxxl">

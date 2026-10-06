@@ -1,7 +1,7 @@
 {
   "expo": {
     "name": "MelfiApp",
-    "slug": "MelfiApp",
+    "slug": "melfi",
     "version": "1.0.0",
     "orientation": "portrait",
     "icon": "./assets/icon.png",
@@ -11,7 +11,8 @@
       "typedRoutes": true
     },
     "ios": {
-      "supportsTablet": true
+      "supportsTablet": true,
+      "bundleIdentifier": "app.melfi"
     },
     "android": {
       "adaptiveIcon": {
@@ -20,7 +21,8 @@
         "backgroundImage": "./assets/android-icon-background.png",
         "monochromeImage": "./assets/android-icon-monochrome.png"
       },
-      "predictiveBackGestureEnabled": false
+      "predictiveBackGestureEnabled": false,
+      "package": "app.melfi"
     },
     "web": {
       "favicon": "./assets/favicon.png",
@@ -34,6 +36,13 @@
       "@clerk/expo",
       "expo-secure-store",
       "expo-web-browser"
-    ]
+    ],
+    "extra": {
+      "router": {},
+      "eas": {
+        "projectId": "560b48b5-1590-451a-aa7d-f041242de811"
+      }
+    },
+    "owner": "revlo"
   }
 }

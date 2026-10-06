@@ -56,3 +56,17 @@ export function minutesSinceMidnight(time: string) {
   const [hours, minutes] = time.split(":").map(Number);
   return hours * 60 + minutes;
 }
+
+/**
+ * How far a date is from today, in words: "Today", "Tomorrow", "Yesterday", "In 5 days", "3 days ago",
+ * and in weeks from two weeks out ("In 3 weeks").
+ */
+export function relativeDay(key: string, now = new Date()) {
+  const days = Math.round((fromDateKey(key).getTime() - fromDateKey(toDateKey(now)).getTime()) / 86_400_000);
+  if (days === 0) return "Today";
+  if (days === 1) return "Tomorrow";
+  if (days === -1) return "Yesterday";
+  const size = Math.abs(days);
+  const amount = size < 14 ? `${size} days` : `${Math.round(size / 7)} weeks`;
+  return days > 0 ? `In ${amount}` : `${amount} ago`;
+}

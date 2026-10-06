@@ -129,6 +129,8 @@ type ScheduleContextValue = {
   problem?: ScheduleProblem;
   /** Load again after a failed load, or send unsaved changes again */
   retry: () => void;
+  /** Loads everything from the server again, e.g. pull to refresh. Resolves once it's back */
+  reload: () => Promise<void>;
 };
 
 const ScheduleContext = createContext<ScheduleContextValue | null>(null);
@@ -165,7 +167,7 @@ export function ScheduleProvider({ children }: { children: ReactNode }) {
   const load = useCallback(
     (owner: string) => {
       serverRef.current = undefined;
-      fetchSchedule(api)
+      return fetchSchedule(api)
         .then(({ server: loaded, archived: removed, saved }) => {
           savedRef.current = saved;
           serverRef.current = loaded;
@@ -348,9 +350,16 @@ export function ScheduleProvider({ children }: { children: ReactNode }) {
   );
 
   const retry = useCallback(() => {
-    if (status === "failed" && userId) load(userId);
+    if (status === "failed" && userId) void load(userId);
     else void sync();
   }, [status, userId, load, sync]);
+
+  // Saves anything waiting first, so a reload can't bring back what's just been changed
+  const reload = useCallback(async () => {
+    if (!userId) return;
+    await queueRef.current;
+    await load(userId);
+  }, [userId, load]);
 
   const ready = phoneReady && (!isSignedIn || status === "loaded" || status === "failed");
 
@@ -367,8 +376,9 @@ export function ScheduleProvider({ children }: { children: ReactNode }) {
       loaded: status === "loaded",
       problem: currentProblem,
       retry,
+      reload,
     }),
-    [schedule, updateSchedule, addPlace, editPlace, removePlace, canRemovePlace, placeById, ready, status, currentProblem, retry],
+    [schedule, updateSchedule, addPlace, editPlace, removePlace, canRemovePlace, placeById, ready, status, currentProblem, retry, reload],
   );
 
   return <ScheduleContext.Provider value={value}>{children}</ScheduleContext.Provider>;

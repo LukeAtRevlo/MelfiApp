@@ -1,7 +1,7 @@
 import { router } from "expo-router";
 import { UserPlus } from "lucide-react-native";
 import { useMemo, useState } from "react";
-import { ScrollView, Text, View } from "react-native";
+import { RefreshControl, ScrollView, Text, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { Avatar } from "@/components/Avatar";
@@ -15,8 +15,9 @@ import { nextSessionFor, type Client } from "@/data/clients";
 import { type Session } from "@/data/sessions";
 import { describeDay } from "@/lib/dates";
 import { useClients } from "@/state/clients";
+import { usePullToRefresh } from "@/state/refresh";
 import { useSessions } from "@/state/sessions";
-import { space } from "@/theme";
+import { colors, space } from "@/theme";
 
 type ClientWithNext = { client: Client; next?: Session };
 
@@ -48,6 +49,7 @@ function ClientGroup({ title, items }: { title: string; items: ClientWithNext[] 
 
 export default function ClientsScreen() {
   const insets = useSafeAreaInsets();
+  const { refreshing, onRefresh } = usePullToRefresh();
   const tabBarInset = useTabBarInset();
   const [query, setQuery] = useState("");
   const { clients, loaded, problem, reload } = useClients();
@@ -71,6 +73,7 @@ export default function ClientsScreen() {
     <View className="flex-1 bg-paper">
       <ScrollView
         keyboardShouldPersistTaps="handled"
+        refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor={colors.ink} />}
         contentContainerStyle={{ paddingTop: insets.top + space.lg, paddingBottom: tabBarInset }}
       >
         <View className="flex-row items-center justify-between gap-md px-xl">

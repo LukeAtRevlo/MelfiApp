@@ -15,6 +15,7 @@ import { StatusBar } from "expo-status-bar";
 import { useEffect, useState } from "react";
 import { Pressable, Text } from "react-native";
 
+import { ToastProvider } from "@/components/Toast";
 import { useInApp } from "@/lib/auth";
 import { clearRetiredStorage } from "@/lib/storage";
 import { CalendarsProvider, useCalendars } from "@/state/calendars";
@@ -22,6 +23,7 @@ import { ClientsProvider } from "@/state/clients";
 import { ProfileProvider, useProfile } from "@/state/profile";
 import { ScheduleProvider, useSchedule } from "@/state/schedule";
 import { SessionsProvider, useSessions } from "@/state/sessions";
+import { SubscriptionProvider, useSubscription } from "@/state/subscription";
 import { ViewDateProvider } from "@/state/viewDate";
 import { colors, fonts, fontSizes, radii } from "@/theme";
 
@@ -69,7 +71,17 @@ function AppStack() {
   const schedule = useSchedule();
   const calendars = useCalendars();
   const sessions = useSessions();
-  const ready = auth.isLoaded && profile.ready && schedule.ready && calendars.ready && sessions.ready;
+  const subscription = useSubscription();
+  // At start-up, also wait to know whether they're subscribed, so a subscriber never glimpses the paywall
+  const ready =
+    auth.isLoaded &&
+    profile.ready &&
+    schedule.ready &&
+    calendars.ready &&
+    sessions.ready &&
+    (!auth.isSignedIn || subscription.status !== "checking");
+  // Through the walkthrough: subscribers get the diary, everyone else the paywall
+  const subscribed = subscription.status === "active";
 
   // Wait only once, behind the splash screen. Later loads (after signing in, say) happen with the
   // screens in place: unmounting the navigator then would send someone back to the start of sign-up.
@@ -92,7 +104,7 @@ function AppStack() {
         contentStyle: { backgroundColor: colors.paper },
       }}
     >
-      <Stack.Protected guard={inApp}>
+      <Stack.Protected guard={inApp && subscribed}>
         <Stack.Screen name="(tabs)" options={{ headerShown: false }} />
 
         <Stack.Screen name="settings/index" options={{ title: "Settings" }} />
@@ -114,8 +126,13 @@ function AppStack() {
         <Stack.Screen name="book" options={form("Book a session")} />
         <Stack.Screen name="booking-link" options={form("Send a booking link")} />
         <Stack.Screen name="client/[id]" options={sheet} />
+        <Stack.Screen name="session/[id]" options={sheet} />
         <Stack.Screen name="new-client" options={sheet} />
         <Stack.Screen name="connect/[provider]" options={sheet} />
+      </Stack.Protected>
+
+      <Stack.Protected guard={inApp && !subscribed}>
+        <Stack.Screen name="subscribe" options={{ headerShown: false, gestureEnabled: false }} />
       </Stack.Protected>
 
       <Stack.Protected guard={!inApp}>
@@ -141,20 +158,24 @@ export default function RootLayout() {
 
   return (
     <ClerkProvider publishableKey={publishableKey} tokenCache={tokenCache}>
-      <ProfileProvider>
-        <ScheduleProvider>
-          <CalendarsProvider>
-            <ClientsProvider>
-              <SessionsProvider>
-                <ViewDateProvider>
-                  <AppStack />
-                  <StatusBar style="dark" />
-                </ViewDateProvider>
-              </SessionsProvider>
-            </ClientsProvider>
-          </CalendarsProvider>
-        </ScheduleProvider>
-      </ProfileProvider>
+      <SubscriptionProvider>
+        <ProfileProvider>
+          <ScheduleProvider>
+            <CalendarsProvider>
+              <ClientsProvider>
+                <SessionsProvider>
+                  <ViewDateProvider>
+                    <ToastProvider>
+                      <AppStack />
+                      <StatusBar style="dark" />
+                    </ToastProvider>
+                  </ViewDateProvider>
+                </SessionsProvider>
+              </ClientsProvider>
+            </CalendarsProvider>
+          </ScheduleProvider>
+        </ProfileProvider>
+      </SubscriptionProvider>
     </ClerkProvider>
   );
 }

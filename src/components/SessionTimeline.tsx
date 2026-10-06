@@ -1,5 +1,6 @@
+import { router } from "expo-router";
 import { CalendarDays, Check, MapPin, Video } from "lucide-react-native";
-import { Text, View } from "react-native";
+import { Pressable, Text, View } from "react-native";
 import Animated from "react-native-reanimated";
 
 import { Badge } from "@/components/Badge";
@@ -37,8 +38,10 @@ function SessionRow({ session, isNext }: { session: Session; isNext: boolean }) 
   const LocationIcon = session.location.kind === "remote" ? Video : MapPin;
 
   return (
-    <View
-      accessible
+    <Pressable
+      onPress={() => router.push({ pathname: "/session/[id]", params: { id: session.id } })}
+      accessibilityRole="button"
+      accessibilityHint="Opens the session to move, cancel or mark it"
       accessibilityLabel={[
         `${session.clientName} at ${session.startsAt}`,
         `${session.durationMinutes} minutes`,
@@ -47,7 +50,7 @@ function SessionRow({ session, isNext }: { session: Session; isNext: boolean }) 
       ]
         .filter(Boolean)
         .join(", ")}
-      className="flex-row"
+      className="flex-row active:opacity-70"
     >
       <TimeColumn time={session.startsAt} detail={`${session.durationMinutes} min`} faded={isCompleted} />
 
@@ -76,7 +79,7 @@ function SessionRow({ session, isNext }: { session: Session; isNext: boolean }) 
           <Text className={`font-body text-caption ${isCompleted ? "text-ink-faint" : "text-ink-muted"}`}>{where}</Text>
         </View>
       </View>
-    </View>
+    </Pressable>
   );
 }
 

@@ -114,6 +114,8 @@ These match the phone mock-ups on the website, which are the reference screens.
 
 **Add rows:** a dashed `inkLine` outline with a plus and a bold label ("Add a place"), under the list it adds to.
 
+**Toasts:** a short message after something happens ("Booked Thu 10:00 with Alex"), floating just above the tab bar: an ink card with paper text and at most one action in yellow bold, usually **Undo**. They fade in, are read out by screen readers, and leave after about 4 seconds (6 with an action). Use `useToast()`; never for errors that need fixing (show those where they happened).
+
 **Toggles:** ink track with a paper knob when on; `inkLine` track when off.
 
 **Progress:** 10 tall, pill ends, ink fill on an `inkLine` track. Segmented version for daily capacity (one segment per session, or a smooth fill above six so it keeps a fixed width). Sessions past capacity extend the bar in yellow after a small gap, so an over-full day is longer as well as coloured.

@@ -19,7 +19,8 @@ type ClientsContextValue = {
   loaded: boolean;
   /** Why the list couldn't load, in calm words */
   problem?: string;
-  reload: () => void;
+  /** Loads the list again, e.g. pull to refresh. Resolves once it's back */
+  reload: () => Promise<void>;
 };
 
 const ClientsContext = createContext<ClientsContextValue | null>(null);
@@ -49,7 +50,7 @@ export function ClientsProvider({ children }: { children: ReactNode }) {
 
   const load = useCallback(
     (owner: string) => {
-      getClients(api)
+      return getClients(api)
         .then((records) => setList({ owner, loaded: true, clients: records.map(clientFromApi).sort(byFirstName) }))
         .catch((e: unknown) =>
           setList({
@@ -67,8 +68,8 @@ export function ClientsProvider({ children }: { children: ReactNode }) {
     if (isLoaded && isSignedIn && userId) load(userId);
   }, [isLoaded, isSignedIn, userId, load]);
 
-  const reload = useCallback(() => {
-    if (userId) load(userId);
+  const reload = useCallback(async () => {
+    if (userId) await load(userId);
   }, [userId, load]);
 
   const clientById = useCallback((id: string | undefined) => clients.find((c) => c.id === id), [clients]);

@@ -8,8 +8,10 @@ import Animated, {
   useSharedValue,
   type SharedValue,
 } from "react-native-reanimated";
+import { scheduleOnRN } from "react-native-worklets";
 
 import { formatTime } from "@/lib/dates";
+import { tick } from "@/lib/haptics";
 import { colors, fonts, fontSizes } from "@/theme";
 
 const ITEM_HEIGHT = 44;
@@ -80,8 +82,16 @@ export function TimeWheel({ options, value, onChange, label }: TimeWheelProps) {
 
   useEffect(() => () => clearTimeout(settleTimer.current), []);
 
+  // The time under the band, so a light tick can mark each one the wheel passes
+  const centred = useSharedValue(index);
+
   const onScroll = useAnimatedScrollHandler((event) => {
     offset.set(event.contentOffset.y);
+    const i = Math.round(event.contentOffset.y / ITEM_HEIGHT);
+    if (i !== centred.get()) {
+      centred.set(i);
+      scheduleOnRN(tick);
+    }
   });
 
   /** The wheel has stopped: take the time under the band */

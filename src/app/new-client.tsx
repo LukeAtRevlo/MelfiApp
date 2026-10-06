@@ -1,4 +1,4 @@
-import { router } from "expo-router";
+import { router, useLocalSearchParams } from "expo-router";
 import { useState } from "react";
 import { Text, View } from "react-native";
 
@@ -13,26 +13,44 @@ import { useClients } from "@/state/clients";
 const looksLikePhone = (value: string) => /^\+?[\d\s()-]{6,20}$/.test(value.trim());
 
 /**
- * Sheet: add a client. Their details go straight to the backend (stored encrypted there) and are
- * only held in memory on the phone.
+ * Sheet: add a client, or edit one when given their `id`. Their details go straight to the backend
+ * (stored encrypted there) and are only held in memory on the phone.
  */
-export default function NewClientSheet() {
-  const { addClient } = useClients();
-  const [firstName, setFirstName] = useState("");
-  const [lastName, setLastName] = useState("");
-  const [email, setEmail] = useState("");
-  const [phone, setPhone] = useState("");
+export default function ClientFormSheet() {
+  const { id } = useLocalSearchParams<{ id?: string }>();
+  const { addClient, editClient, clientById } = useClients();
+  // Editing when given an id: start from their details as they are now
+  const [existing] = useState(() => clientById(id));
+  const [firstName, setFirstName] = useState(existing?.firstName ?? "");
+  const [lastName, setLastName] = useState(existing?.lastName ?? "");
+  const [email, setEmail] = useState(existing?.email ?? "");
+  const [phone, setPhone] = useState(existing?.phone ?? "");
   const [saving, setSaving] = useState(false);
   const [problem, setProblem] = useState<string>();
 
   const emailError = email.trim() && !looksLikeEmail(email) ? "That email doesn't look quite right." : undefined;
   const phoneError = phone.trim() && !looksLikePhone(phone) ? "Use digits, spaces and an optional + only." : undefined;
-  const canSave = !!firstName.trim() && !!lastName.trim() && looksLikeEmail(email) && !phoneError && !saving;
+  // Only what's different is sent when editing; "" removes a phone number
+  const change = existing
+    ? {
+        ...(firstName.trim() !== existing.firstName && { firstName: firstName.trim() }),
+        ...(lastName.trim() !== existing.lastName && { lastName: lastName.trim() }),
+        ...(email.trim().toLowerCase() !== existing.email && { email: email.trim() }),
+        ...(phone.trim() !== (existing.phone ?? "") && { phone: phone.trim() }),
+      }
+    : undefined;
+  const changed = !change || Object.keys(change).length > 0;
+  const canSave = changed && !!firstName.trim() && !!lastName.trim() && looksLikeEmail(email) && !phoneError && !saving;
 
   const save = async () => {
     setSaving(true);
     setProblem(undefined);
     try {
+      if (existing && change) {
+        await editClient(existing.id, change);
+        router.back();
+        return;
+      }
       await addClient({
         firstName: firstName.trim(),
         lastName: lastName.trim(),
@@ -41,7 +59,7 @@ export default function NewClientSheet() {
       });
       router.back();
     } catch (e) {
-      setProblem(e instanceof ApiError ? e.message : "We couldn't add this client. Please try again.");
+      setProblem(e instanceof ApiError ? e.message : "We couldn't save this client. Please try again.");
     } finally {
       setSaving(false);
     }
@@ -49,10 +67,16 @@ export default function NewClientSheet() {
 
   return (
     <SheetScreen
-      title="New client"
+      title={existing ? "Edit client" : "New client"}
       footer={
         <>
-          <Button label={saving ? "Adding…" : "Add client"} variant="dark" fullWidth disabled={!canSave} onPress={save} />
+          <Button
+            label={saving ? "Saving…" : existing ? "Save changes" : "Add client"}
+            variant="dark"
+            fullWidth
+            disabled={!canSave}
+            onPress={save}
+          />
           <Button label="Cancel" variant="quiet" fullWidth onPress={() => router.back()} />
         </>
       }

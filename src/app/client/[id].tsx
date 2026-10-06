@@ -115,7 +115,13 @@ export default function ClientSheet() {
         )}
       </View>
 
-      <View className="mt-xl">
+      <View className="mt-xl gap-sm">
+        <Button
+          label="Edit details"
+          variant="quiet"
+          fullWidth
+          onPress={() => router.push({ pathname: "/new-client", params: { id: client.id } })}
+        />
         <Button label="Remove client" variant="quiet" fullWidth onPress={confirmErase} />
         {problem && (
           <Text accessibilityLiveRegion="polite" className="mt-sm text-center font-body-bold text-caption text-ink">

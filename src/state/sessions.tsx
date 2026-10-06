@@ -2,7 +2,7 @@ import { useAuth } from "@clerk/expo";
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 
 import { ApiError, useApi } from "@/api/client";
-import { createSession, getSessions, type ApiSession } from "@/api/sessions";
+import { createSession, getSessions, updateSession, type ApiSession, type ApiSessionStatus } from "@/api/sessions";
 import { getExternalEventsForWeek } from "@/data/externalEvents";
 import type { Session } from "@/data/sessions";
 import { freeStartTimes } from "@/lib/availability";
@@ -54,10 +54,21 @@ type SessionsContextValue = {
   requestWeeks: (dates: Date[]) => void;
   /** Every loaded session still to come, soonest first: for each client's next session */
   upcomingSessions: Session[];
-  /** Start times on a date where a session of `length` minutes fits */
-  freeTimesOn: (dateKey: string, length: number) => number[];
+  /** Start times on a date where a session of `length` minutes fits. `except` ignores one session, e.g. the one being moved */
+  freeTimesOn: (dateKey: string, length: number, except?: string) => number[];
   /** Books on the server. Throws an ApiError with a calm message, e.g. when the time overlaps another session */
   book: (booking: NewBooking) => Promise<Session>;
+  /** One session, if it's loaded (cancelled ones aren't) */
+  sessionById: (id: string) => Session | undefined;
+  /** Moves a session to another date, time or place. Throws an ApiError, e.g. when it would overlap */
+  moveSession: (id: string, to: Omit<NewBooking, "clientId">) => Promise<Session>;
+  /**
+   * Cancels, marks as did-not-attend, or restores ("BOOKED") a session. Throws an ApiError, e.g. when
+   * restoring a time that's been taken since
+   */
+  setSessionStatus: (id: string, status: ApiSessionStatus) => Promise<void>;
+  /** Loads every loaded week again, e.g. pull to refresh. Resolves once they're back */
+  refresh: () => Promise<void>;
   links: BookingLink[];
   addLink: (link: BookingLink) => void;
   /** Saved booking links have loaded */
@@ -90,7 +101,7 @@ export function SessionsProvider({ children }: { children: ReactNode }) {
       const weekKeys: string[] = [];
       for (let monday = first; monday <= to; monday = addDays(monday, 7)) weekKeys.push(toDateKey(monday));
       const wanted = weekKeys.filter((k) => !inFlight.current.has(`${owner}:${k}`));
-      if (wanted.length === 0) return;
+      if (wanted.length === 0) return Promise.resolve();
       wanted.forEach((k) => inFlight.current.add(`${owner}:${k}`));
 
       const lastSunday = addDays(fromDateKey(wanted[wanted.length - 1]), 6);
@@ -98,15 +109,21 @@ export function SessionsProvider({ children }: { children: ReactNode }) {
         wanted.forEach((k) => inFlight.current.delete(`${owner}:${k}`));
         setLoaded((current) => {
           const base = current.owner === owner ? current : { owner, byId: {}, weeks: {} };
+          // A fresh copy of these weeks replaces the old one, so sessions gone from the server go here too
+          const fetched = new Set(wanted);
+          const kept =
+            status === "loaded"
+              ? Object.values(base.byId).filter((s) => !fetched.has(weekKeyOf(new Date(s.startDateTime))))
+              : Object.values(base.byId);
           return {
             owner,
-            byId: { ...base.byId, ...Object.fromEntries(sessions.map((s) => [s.id, s])) },
+            byId: Object.fromEntries([...kept, ...sessions].map((s) => [s.id, s])),
             weeks: { ...base.weeks, ...Object.fromEntries(wanted.map((k) => [k, status])) },
           };
         });
       };
 
-      getSessions(api, wanted[0], toDateKey(lastSunday), deviceTimeZone())
+      return getSessions(api, wanted[0], toDateKey(lastSunday), deviceTimeZone())
         .then((sessions) => record("loaded", sessions))
         .catch(() => record("failed"));
     },
@@ -160,11 +177,11 @@ export function SessionsProvider({ children }: { children: ReactNode }) {
   );
 
   const freeTimesOn = useCallback(
-    (dateKey: string, length: number) => {
+    (dateKey: string, length: number, except?: string) => {
       const date = fromDateKey(dateKey);
       const blocking = connections.filter((c) => c.blockAvailability).map((c) => c.provider);
       const busy = [
-        ...sessionsForWeek(date).filter((s) => s.date === dateKey),
+        ...sessionsForWeek(date).filter((s) => s.date === dateKey && s.id !== except),
         ...getExternalEventsForWeek(date, blocking).filter((e) => e.date === dateKey),
       ];
       return freeStartTimes(schedule, dateKey, length, busy);
@@ -192,6 +209,65 @@ export function SessionsProvider({ children }: { children: ReactNode }) {
     [api, userId, clientById, placeById],
   );
 
+  /** Keeps a changed session from the server, and returns it in the app's shape */
+  const keep = useCallback(
+    (updated: ApiSession) => {
+      setLoaded((current) => ({ ...current, owner: userId ?? undefined, byId: { ...current.byId, [updated.id]: updated } }));
+      return sessionFromApi(updated, clientById(updated.clientId)?.name ?? "Client", placeById(updated.locationId));
+    },
+    [userId, clientById, placeById],
+  );
+
+  const overlapMessage = (e: unknown) =>
+    e instanceof ApiError && e.status === 409
+      ? new ApiError(409, "That time overlaps another session. Could another time work?")
+      : e;
+
+  const sessionById = useCallback((id: string) => allSessions.find((s) => s.id === id), [allSessions]);
+
+  const moveSession = useCallback(
+    async (id: string, to: Omit<NewBooking, "clientId">) => {
+      const { clientId: _unused, ...times } = newSessionToApi({ ...to, clientId: "" });
+      try {
+        const session = keep(await updateSession(api, id, times));
+        if (!session) throw new ApiError(500, "Something went wrong on our side. Please try again.");
+        return session;
+      } catch (e) {
+        throw overlapMessage(e);
+      }
+    },
+    [api, keep],
+  );
+
+  const setSessionStatus = useCallback(
+    async (id: string, status: ApiSessionStatus) => {
+      try {
+        keep(await updateSession(api, id, { status }));
+      } catch (e) {
+        throw overlapMessage(e);
+      }
+    },
+    [api, keep],
+  );
+
+  const refresh = useCallback(async () => {
+    if (!userId) return;
+    const keys = Object.keys(mine.weeks).sort();
+    const now = new Date();
+    if (keys.length === 0) {
+      await fetchWeeks(userId, addDays(now, -7 * WEEKS_BACK), addDays(now, 7 * WEEKS_AHEAD));
+      return;
+    }
+    // In runs of at most 13 weeks, as the backend allows up to 92 days per request
+    const runs: string[][] = [];
+    for (const key of keys) {
+      const run = runs[runs.length - 1];
+      if (run && run.length < 13 && toDateKey(addDays(fromDateKey(run[run.length - 1]), 7)) === key) run.push(key);
+      else runs.push([key]);
+    }
+    await Promise.all(runs.map((run) => fetchWeeks(userId, fromDateKey(run[0]), fromDateKey(run[run.length - 1]))));
+  }, [userId, mine.weeks, fetchWeeks]);
+
   const value = useMemo<SessionsContextValue>(
     () => ({
       sessionsForWeek,
@@ -200,11 +276,29 @@ export function SessionsProvider({ children }: { children: ReactNode }) {
       upcomingSessions,
       freeTimesOn,
       book,
+      sessionById,
+      moveSession,
+      setSessionStatus,
+      refresh,
       links: phone.links,
       addLink: (link) => setPhone((p) => ({ ...p, links: [...p.links, link] })),
       ready,
     }),
-    [sessionsForWeek, weekStatus, requestWeeks, upcomingSessions, freeTimesOn, book, phone.links, setPhone, ready],
+    [
+      sessionsForWeek,
+      weekStatus,
+      requestWeeks,
+      upcomingSessions,
+      freeTimesOn,
+      book,
+      sessionById,
+      moveSession,
+      setSessionStatus,
+      refresh,
+      phone.links,
+      setPhone,
+      ready,
+    ],
   );
 
   return <SessionsContext.Provider value={value}>{children}</SessionsContext.Provider>;
