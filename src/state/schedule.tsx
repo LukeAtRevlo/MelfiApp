@@ -3,8 +3,16 @@ import { createContext, useCallback, useContext, useEffect, useMemo, useRef, use
 
 import { ApiError, useApi, type ApiClient } from "@/api/client";
 import { createPlace, deletePlace, getPlaces, updatePlace, type PlaceUpdate } from "@/api/places";
+import {
+  createSessionType,
+  deleteSessionType,
+  getSessionTypes,
+  orderSessionTypes,
+  updateSessionType,
+  type SessionTypeUpdate,
+} from "@/api/sessionTypes";
 import { createOverride, deleteOverride, getOverrides, getSchedule, putSchedule } from "@/api/schedule";
-import { defaultSchedule, type Place, type WeeklySchedule } from "@/data/schedule";
+import { defaultSchedule, type Place, type SessionType, type WeeklySchedule } from "@/data/schedule";
 import { addDays, toDateKey } from "@/lib/dates";
 import {
   daysFromApi,
@@ -16,28 +24,30 @@ import {
   overrideToApi,
   placeFromApi,
   placeToApi,
+  sessionTypeFromApi,
 } from "@/lib/scheduleMapping";
 import { usePersistedState } from "@/lib/storage";
 
-/** Kept on the server: hours, one-off changes and places. Held in memory only */
-type ServerPart = Pick<WeeklySchedule, "days" | "overrides" | "places">;
+/** Kept on the server: hours, one-off changes, places and session types. Held in memory only */
+type ServerPart = Pick<WeeklySchedule, "days" | "overrides" | "places" | "sessionTypes">;
 
-/** No endpoints for these yet, so they're saved on the phone */
-type PhonePart = Pick<WeeklySchedule, "dailyCapacity" | "bufferMinutes" | "sessionTypes" | "cancellationHours">;
+/** No endpoints for these yet (PATCH /schedule), so they're saved on the phone */
+type PhonePart = Pick<WeeklySchedule, "dailyCapacity" | "bufferMinutes" | "cancellationHours">;
 
 const phoneDefaults: PhonePart = {
   dailyCapacity: defaultSchedule.dailyCapacity,
   bufferMinutes: defaultSchedule.bufferMinutes,
-  sessionTypes: defaultSchedule.sessionTypes,
   cancellationHours: defaultSchedule.cancellationHours,
 };
 
 const pickPhonePart = (s: WeeklySchedule): PhonePart => ({
   dailyCapacity: s.dailyCapacity,
   bufferMinutes: s.bufferMinutes,
-  sessionTypes: s.sessionTypes,
   cancellationHours: s.cancellationHours,
 });
+
+/** What a new account starts with, created once if there are no session types yet */
+const FIRST_SESSION_TYPE = { name: "Session", durationMinutes: 50 };
 
 /** What the server last confirmed, as JSON, to compare with what's on screen */
 type Saved = { hasSchedule: boolean; days: string; overrides: Record<string, { id: string; json: string }> };
@@ -73,14 +83,17 @@ const problem = (message: string): ScheduleProblem => ({ message, fix: "retry" }
 
 /** The server's places, week and one-off changes, plus a record of them to compare later edits with */
 async function fetchSchedule(api: ApiClient): Promise<{ server: ServerPart; archived: Place[]; saved: Saved }> {
-  const [places, week] = await Promise.all([
+  const [places, week, types] = await Promise.all([
     getPlaces(api, true),
     getSchedule(api).catch((e: unknown) => {
       // Nothing saved yet: start from the usual defaults, sent with the first change
       if (e instanceof ApiError && e.status === 404) return null;
       throw e;
     }),
+    getSessionTypes(api),
   ]);
+  // Every account needs at least one kind of session to book
+  const sessionTypes = types.length > 0 ? types : [await createSessionType(api, FIRST_SESSION_TYPE)];
   const { from, to } = overrideRange();
   // Overrides need a saved week first
   const overrides = week ? await getOverrides(api, from, to) : [];
@@ -89,6 +102,7 @@ async function fetchSchedule(api: ApiClient): Promise<{ server: ServerPart; arch
     archived: places.filter((p) => p.archived).map(placeFromApi),
     server: {
       places: places.filter((p) => !p.archived).map(placeFromApi),
+      sessionTypes: sessionTypes.map(sessionTypeFromApi),
       days: week ? daysFromApi(week) : defaultSchedule.days,
       overrides: Object.fromEntries(overrides.map((o) => [o.date, overrideFromApi(o)])),
     },
@@ -116,6 +130,14 @@ type ScheduleContextValue = {
   removePlace: (id: string) => Promise<void>;
   /** Whether a place can be removed now: not the last one while there are hours to offer it in */
   canRemovePlace: (id: string) => boolean;
+  /** Adds a session type at the end of the list. Throws an ApiError with a calm message if it can't */
+  addSessionType: (type: Omit<SessionType, "id">) => Promise<void>;
+  /** Changes a session type's name, length or price (`pricePence: null` removes the price) */
+  editSessionType: (id: string, change: { name?: string; minutes?: number; pricePence?: number | null }) => Promise<void>;
+  /** Removes (archives) a session type; past sessions keep it. The last one can't be removed */
+  removeSessionType: (id: string) => Promise<void>;
+  /** Makes it the usual session by moving it to the top */
+  makeUsualSessionType: (id: string) => Promise<void>;
   /** Any place, including removed ones, e.g. to say where a past session was */
   placeById: (id: string) => Place | undefined;
   /** Saved settings have loaded, and the server's schedule too once signed in (or failed to) */
@@ -344,6 +366,62 @@ export function ScheduleProvider({ children }: { children: ReactNode }) {
     [api, canRemovePlace, showServer, sync, userId, load],
   );
 
+  /** Replaces the session types shown with the server's latest list */
+  const showTypes = useCallback(
+    (sessionTypes: SessionType[]) => {
+      const loaded = serverRef.current;
+      if (loaded) showServer({ ...loaded, sessionTypes });
+    },
+    [showServer],
+  );
+
+  const addSessionType = useCallback(
+    async (type: Omit<SessionType, "id">) => {
+      const created = sessionTypeFromApi(
+        await createSessionType(api, {
+          name: type.name,
+          durationMinutes: type.minutes,
+          ...(type.pricePence !== undefined && { pricePence: type.pricePence }),
+        }),
+      );
+      showTypes([...(serverRef.current?.sessionTypes ?? []), created]);
+    },
+    [api, showTypes],
+  );
+
+  const editSessionType = useCallback(
+    async (id: string, change: { name?: string; minutes?: number; pricePence?: number | null }) => {
+      const update: SessionTypeUpdate = {
+        ...(change.name !== undefined && { name: change.name }),
+        ...(change.minutes !== undefined && { durationMinutes: change.minutes }),
+        ...(change.pricePence === null ? { clearPrice: true } : change.pricePence !== undefined && { pricePence: change.pricePence }),
+      };
+      const updated = sessionTypeFromApi(await updateSessionType(api, id, update));
+      showTypes((serverRef.current?.sessionTypes ?? []).map((t) => (t.id === id ? updated : t)));
+    },
+    [api, showTypes],
+  );
+
+  const removeSessionType = useCallback(
+    async (id: string) => {
+      const current = serverRef.current?.sessionTypes ?? [];
+      if (current.length <= 1) throw new ApiError(400, "You need at least one kind of session.");
+      await deleteSessionType(api, id);
+      showTypes(current.filter((t) => t.id !== id));
+    },
+    [api, showTypes],
+  );
+
+  const makeUsualSessionType = useCallback(
+    async (id: string) => {
+      const current = serverRef.current?.sessionTypes ?? [];
+      const ids = [id, ...current.map((t) => t.id).filter((t) => t !== id)];
+      const ordered = await orderSessionTypes(api, ids);
+      showTypes(ordered.map(sessionTypeFromApi));
+    },
+    [api, showTypes],
+  );
+
   const placeById = useCallback(
     (id: string) => server?.places.find((p) => p.id === id) ?? archived?.find((p) => p.id === id),
     [server, archived],
@@ -371,6 +449,10 @@ export function ScheduleProvider({ children }: { children: ReactNode }) {
       editPlace,
       removePlace,
       canRemovePlace,
+      addSessionType,
+      editSessionType,
+      removeSessionType,
+      makeUsualSessionType,
       placeById,
       ready,
       loaded: status === "loaded",
@@ -378,7 +460,7 @@ export function ScheduleProvider({ children }: { children: ReactNode }) {
       retry,
       reload,
     }),
-    [schedule, updateSchedule, addPlace, editPlace, removePlace, canRemovePlace, placeById, ready, status, currentProblem, retry, reload],
+    [schedule, updateSchedule, addPlace, editPlace, removePlace, canRemovePlace, addSessionType, editSessionType, removeSessionType, makeUsualSessionType, placeById, ready, status, currentProblem, retry, reload],
   );
 
   return <ScheduleContext.Provider value={value}>{children}</ScheduleContext.Provider>;

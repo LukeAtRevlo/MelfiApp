@@ -32,7 +32,7 @@ export function SessionsGate({ date, children }: { date: string; children: React
           </Text>
         </View>
         <View className="ml-xxxl mt-md">
-          <Button label="Try again" variant="quiet" onPress={() => requestWeeks([fromDateKey(date)])} />
+          <Button label="Try again" variant="quiet" onPress={() => requestWeeks([fromDateKey(date)], true)} />
         </View>
       </View>
     );

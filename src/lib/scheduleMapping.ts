@@ -3,8 +3,9 @@
 // uses "H:mm" and "MONDAY" … "SUNDAY". A day off is [] in the app and `unavailable: true` on an override.
 
 import type { ApiPlace, NewPlace } from "@/api/places";
+import type { ApiSessionType } from "@/api/sessionTypes";
 import { API_WEEKDAYS, type ApiOverride, type ApiSchedule, type ApiSlot, type ApiWeekday, type NewOverride } from "@/api/schedule";
-import type { Place, TimeSlot } from "@/data/schedule";
+import type { Place, SessionType, TimeSlot } from "@/data/schedule";
 import { formatTime, minutesSinceMidnight } from "@/lib/dates";
 
 export const placeFromApi = (place: ApiPlace): Place => ({
@@ -18,6 +19,13 @@ export const placeToApi = (place: Omit<Place, "id">): NewPlace =>
   place.kind === "remote"
     ? { type: "REMOTE", name: place.name }
     : { type: "IN_PERSON", name: place.name, address: place.address ?? "" };
+
+export const sessionTypeFromApi = (type: ApiSessionType): SessionType => ({
+  id: type.id,
+  name: type.name,
+  minutes: type.durationMinutes,
+  pricePence: type.pricePence ?? undefined,
+});
 
 const slotFromApi = (slot: ApiSlot): TimeSlot => ({
   start: minutesSinceMidnight(slot.startTime),

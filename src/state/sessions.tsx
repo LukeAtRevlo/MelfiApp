@@ -30,7 +30,14 @@ export type BookingLink = {
 };
 
 /** What's needed to book: a local date and time, a length (from the session type) and a place */
-export type NewBooking = { clientId: string; placeId: string; date: string; startMinutes: number; durationMinutes: number };
+export type NewBooking = {
+  clientId: string;
+  placeId: string;
+  sessionTypeId?: string;
+  date: string;
+  startMinutes: number;
+  durationMinutes: number;
+};
 
 export type WeekStatus = "loading" | "loaded" | "failed";
 
@@ -50,8 +57,11 @@ type SessionsContextValue = {
   sessionsForWeek: (date: Date) => Session[];
   /** Whether that week's sessions have arrived; until then, don't say a day is clear */
   weekStatus: (date: Date) => WeekStatus;
-  /** Loads these weeks if they aren't already loaded or on their way. Call from an effect */
-  requestWeeks: (dates: Date[]) => void;
+  /**
+   * Loads these weeks if they haven't been asked for yet. Call from an effect. Pass `retry` to try weeks
+   * that failed again, e.g. from a Try again button
+   */
+  requestWeeks: (dates: Date[], retry?: boolean) => void;
   /** Every loaded session still to come, soonest first: for each client's next session */
   upcomingSessions: Session[];
   /** Start times on a date where a session of `length` minutes fits. `except` ignores one session, e.g. the one being moved */
@@ -138,12 +148,13 @@ export function SessionsProvider({ children }: { children: ReactNode }) {
   }, [isLoaded, isSignedIn, userId, fetchWeeks]);
 
   const requestWeeks = useCallback(
-    (dates: Date[]) => {
+    (dates: Date[], retry = false) => {
       if (!userId) return;
       for (const date of dates) {
         const status = mine.weeks[weekKeyOf(date)];
-        // Not yet asked for, or failed last time: try (again)
-        if (status !== "loaded") fetchWeeks(userId, date, date);
+        // Weeks not asked for yet. A failed week is only tried again when asked (Try again, pull to
+        // refresh): retrying by itself would loop for as long as the backend can't be reached
+        if (status === undefined || (retry && status === "failed")) fetchWeeks(userId, date, date);
       }
     },
     [userId, mine.weeks, fetchWeeks],

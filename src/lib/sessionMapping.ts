@@ -42,6 +42,7 @@ export function sessionFromApi(
     startsAt,
     durationMinutes,
     placeId: session.locationId,
+    sessionTypeId: session.sessionTypeId ?? undefined,
     location: locationOf(place),
     status:
       session.status === "NO_SHOW"
@@ -56,6 +57,7 @@ export function sessionFromApi(
 export function newSessionToApi(input: {
   clientId: string;
   placeId: string;
+  sessionTypeId?: string;
   date: string;
   startMinutes: number;
   durationMinutes: number;
@@ -66,6 +68,7 @@ export function newSessionToApi(input: {
   return {
     clientId: input.clientId,
     locationId: input.placeId,
+    ...(input.sessionTypeId && { sessionTypeId: input.sessionTypeId }),
     startDateTime: start.toISOString(),
     endDateTime: end.toISOString(),
   };

@@ -10,12 +10,20 @@ export type ApiSession = {
   id: string;
   clientId: string;
   locationId: string;
+  /** May be an archived type; null if booked without one */
+  sessionTypeId: string | null;
   startDateTime: string;
   endDateTime: string;
   status: ApiSessionStatus;
 };
 
-export type NewSession = { clientId: string; locationId: string; startDateTime: string; endDateTime: string };
+export type NewSession = {
+  clientId: string;
+  locationId: string;
+  sessionTypeId?: string;
+  startDateTime: string;
+  endDateTime: string;
+};
 
 export type SessionUpdate = Partial<Pick<ApiSession, "locationId" | "startDateTime" | "endDateTime" | "status">>;
 

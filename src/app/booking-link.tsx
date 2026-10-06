@@ -4,6 +4,8 @@ import { useState } from "react";
 import { ScrollView, Share, Text, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
+import { ApiError, useApi } from "@/api/client";
+import { createBookingLink } from "@/api/bookingLinks";
 import { AddPlaceNotice } from "@/components/AddPlaceNotice";
 import { Button } from "@/components/Button";
 import { ChoiceChips, toggleChoice } from "@/components/ChoiceChips";
@@ -12,6 +14,7 @@ import { FormSection } from "@/components/FormSection";
 import { ScheduleGate } from "@/components/ScheduleGate";
 import { hoursForDate } from "@/data/schedule";
 import { addDays, formatDuration, fromDateKey, toDateKey } from "@/lib/dates";
+import { bookingPageUrl } from "@/lib/links";
 import { useProfile } from "@/state/profile";
 import { useClients } from "@/state/clients";
 import { useSchedule } from "@/state/schedule";
@@ -26,8 +29,8 @@ const DAYS_OPTIONS: { value: DaysChoice; label: string }[] = [
   { value: 28, label: "Next 4 weeks" },
 ];
 
-// TODO: the server should issue link ids (long and unguessable) and host the booking page; this only works locally
-const newLinkId = () => `${Date.now().toString(36)}${Math.random().toString(36).slice(2, 10)}`;
+// Placeholder until the backend has /booking-links: a link made on the phone, which the website can't open
+const placeholderLinkId = () => `${Date.now().toString(36)}${Math.random().toString(36).slice(2, 10)}`;
 
 const plural = (count: number, word: string) => `${count} ${word}${count === 1 ? "" : "s"}`;
 
@@ -47,8 +50,12 @@ export default function BookingLinkScreen() {
 
   const { clientById } = useClients();
   const [clientId, setClientId] = useState(params.clientId);
+  const [shareProblem, setShareProblem] = useState<string>();
+  const api = useApi();
   const client = clientById(clientId);
-  const [typeIds, setTypeIds] = useState([schedule.sessionTypes[0].id]);
+  // The usual session type until others are picked
+  const [pickedTypeIds, setPickedTypeIds] = useState<string[]>();
+  const typeIds = pickedTypeIds ?? (schedule.sessionTypes[0] ? [schedule.sessionTypes[0].id] : []);
   // Every place until some are picked, so places added meanwhile are offered too
   const [pickedPlaceIds, setPickedPlaceIds] = useState<string[]>();
   const placeIds = pickedPlaceIds ?? schedule.places.map((p) => p.id);
@@ -73,8 +80,32 @@ export default function BookingLinkScreen() {
 
   const share = async () => {
     if (!client) return;
-    const id = newLinkId();
-    const url = `https://melfi.app/b/${id}`;
+    setShareProblem(undefined);
+    const offeredDates = dates.filter((_, i) => freeByDate[i] > 0);
+
+    // The backend issues the link (an unguessable token on melfi.care). Until it can, fall back to a
+    // placeholder so the rest of the flow can still be tried
+    let id: string;
+    let url: string;
+    try {
+      const created = await createBookingLink(api, {
+        clientId: client.id,
+        sessionTypeIds: typeIds,
+        placeIds,
+        dates: offeredDates,
+      });
+      id = created.id;
+      url = created.url;
+    } catch (e) {
+      if (!(e instanceof ApiError && (e.status === 404 || e.status === 405))) {
+        setShareProblem(e instanceof ApiError ? e.message : "We couldn't create the link. Please try again.");
+        return;
+      }
+      if (__DEV__) console.warn("[booking-links] Not on the backend yet: sharing a placeholder link that won't open");
+      id = placeholderLinkId();
+      url = bookingPageUrl(id);
+    }
+
     const from = displayName.trim() || "Your therapist";
     const result = await Share.share({ message: `${from} has shared some times for you to book a session: ${url}` });
     if (result.action !== Share.sharedAction) return;
@@ -84,7 +115,7 @@ export default function BookingLinkScreen() {
       clientId: client.id,
       sessionTypeIds: typeIds,
       placeIds,
-      dates: dates.filter((_, i) => freeByDate[i] > 0),
+      dates: offeredDates,
       createdAt: new Date().toISOString(),
     });
     router.back();
@@ -107,7 +138,7 @@ export default function BookingLinkScreen() {
                 multiple
                 options={schedule.sessionTypes.map((t) => ({ value: t.id, label: `${t.name}, ${formatDuration(t.minutes)}` }))}
                 selected={typeIds}
-                onPress={(id) => setTypeIds((current) => toggleChoice(current, id))}
+                onPress={(id) => setPickedTypeIds(toggleChoice(typeIds, id))}
               />
             </View>
           </FormSection>
@@ -149,6 +180,11 @@ export default function BookingLinkScreen() {
       </ScrollView>
 
       <View className="border-t border-ink-line bg-paper px-xl pt-lg" style={{ paddingBottom: insets.bottom + space.lg }}>
+        {shareProblem && (
+          <Text accessibilityLiveRegion="polite" className="mb-md text-center font-body-bold text-caption text-ink">
+            {shareProblem}
+          </Text>
+        )}
         <Button
           label={client ? `Share link with ${firstName}` : "Choose a client"}
           variant="dark"

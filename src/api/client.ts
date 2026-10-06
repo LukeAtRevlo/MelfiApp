@@ -1,14 +1,24 @@
-// The one place that talks to the melfi backend.
-// Every request carries the Clerk session token; the backend reads who's asking from it, so
-// endpoints never take a user id or email. Set EXPO_PUBLIC_API_URL in .env.local (see .env.example).
-
 import { useAuth } from "@clerk/expo";
+import Constants from "expo-constants";
 import { useEffect, useMemo, useRef } from "react";
 
 function apiBaseUrl(): string {
   const url = process.env.EXPO_PUBLIC_API_URL?.replace(/\/+$/, "");
-  if (!url) throw new Error("Add EXPO_PUBLIC_API_URL to .env.local (see .env.example), then restart Expo.");
-  return url;
+  if (!url)
+    throw new Error(
+      "Add EXPO_PUBLIC_API_URL to .env.local (see .env.example), then restart Expo.",
+    );
+  if (!url.includes("://auto")) return url;
+
+  // Expo's dev server address, e.g. "192.168.1.215:8081"; not available in release builds
+  const devHost = __DEV__
+    ? Constants.expoConfig?.hostUri?.split(":")[0]
+    : undefined;
+  if (!devHost)
+    throw new Error(
+      'EXPO_PUBLIC_API_URL uses "auto", which only works in development. Set the real address.',
+    );
+  return url.replace("://auto", `://${devHost}`);
 }
 
 const BASE_URL = apiBaseUrl();
@@ -38,18 +48,27 @@ export class ApiError extends Error {
 }
 
 const friendlyMessage = (status: number) => {
-  if (status === 0) return "We couldn't reach melfi. Check your connection and try again.";
-  if (status === 401 || status === 403) return "Please sign in again to carry on.";
+  if (status === 0)
+    return "We couldn't reach melfi. Check your connection and try again.";
+  if (status === 401 || status === 403)
+    return "Please sign in again to carry on.";
   if (status === 404) return "We couldn't find that. It may have been removed.";
-  if (status === 409) return "That was changed somewhere else. Please try again.";
-  if (status === 422 || status === 400) return "Something in that didn't look quite right. Could you check it?";
+  if (status === 409)
+    return "That was changed somewhere else. Please try again.";
+  if (status === 422 || status === 400)
+    return "Something in that didn't look quite right. Could you check it?";
   return "Something went wrong on our side. Please try again in a moment.";
 };
 
 type Method = "GET" | "POST" | "PATCH" | "PUT" | "DELETE";
 type GetToken = () => Promise<string | null>;
 
-async function request<T>(getToken: GetToken, method: Method, path: string, body?: unknown): Promise<T> {
+async function request<T>(
+  getToken: GetToken,
+  method: Method,
+  path: string,
+  body?: unknown,
+): Promise<T> {
   const token = await getToken();
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), TIMEOUT_MS);
@@ -68,7 +87,9 @@ async function request<T>(getToken: GetToken, method: Method, path: string, body
     });
   } catch (e) {
     if (__DEV__) {
-      const reason = controller.signal.aborted ? `no answer within ${TIMEOUT_MS / 1000}s` : String(e);
+      const reason = controller.signal.aborted
+        ? `no answer within ${TIMEOUT_MS / 1000}s`
+        : String(e);
       console.warn(
         `[api] ${method} ${path} couldn't reach ${BASE_URL}: ${reason}. ` +
           "Is the backend running, is EXPO_PUBLIC_API_URL this PC's current Wi-Fi address, and is the port allowed through the firewall?",
@@ -84,9 +105,20 @@ async function request<T>(getToken: GetToken, method: Method, path: string, body
 
   if (!response.ok) {
     const field = (name: string) =>
-      data && typeof data === "object" && name in data ? String((data as Record<string, unknown>)[name]) : undefined;
-    const error = new ApiError(response.status, friendlyMessage(response.status), field("code"), field("message"));
-    if (__DEV__) console.warn(`[api] ${method} ${path} → ${response.status}`, error.detail ?? "");
+      data && typeof data === "object" && name in data
+        ? String((data as Record<string, unknown>)[name])
+        : undefined;
+    const error = new ApiError(
+      response.status,
+      friendlyMessage(response.status),
+      field("code"),
+      field("message"),
+    );
+    if (__DEV__)
+      console.warn(
+        `[api] ${method} ${path} → ${response.status}`,
+        error.detail ?? "",
+      );
     throw error;
   }
   return data as T;

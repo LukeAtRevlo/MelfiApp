@@ -58,7 +58,8 @@ export default function BookScreen() {
   const { clientById } = useClients();
   const [clientId, setClientId] = useState(params.clientId);
   const client = clientById(clientId);
-  const [typeId, setTypeId] = useState(schedule.sessionTypes[0].id);
+  // The usual session type until another is picked
+  const [typeId, setTypeId] = useState<string>();
   const [placeId, setPlaceId] = useState<string | undefined>(moving?.placeId);
   const [date, setDate] = useState(() => {
     const start = moving?.date ?? viewDate;
@@ -74,7 +75,7 @@ export default function BookScreen() {
   // The first place until one is picked; none until a place has been added
   const place =
     schedule.places.find((p) => p.id === placeId) ?? schedule.places[0];
-  const length = moving?.durationMinutes ?? type.minutes;
+  const length = moving?.durationMinutes ?? type?.minutes ?? 50;
   // The session being moved doesn't block its own time
   const times = freeTimesOn(date, length, moving?.id);
   // A time picked earlier may no longer fit after changing the day or the kind of session
@@ -123,6 +124,7 @@ export default function BookScreen() {
       const created = await book({
         clientId: client.id,
         placeId: place.id,
+        sessionTypeId: type?.id,
         date,
         startMinutes: chosenTime,
         durationMinutes: length,
@@ -242,7 +244,7 @@ export default function BookScreen() {
                   value: t.id,
                   label: `${t.name}, ${formatDuration(t.minutes)}`,
                 }))}
-                selected={[type.id]}
+                selected={type ? [type.id] : []}
                 onPress={setTypeId}
               />
             </View>

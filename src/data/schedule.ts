@@ -7,7 +7,17 @@ import { formatTime, fromDateKey } from "@/lib/dates";
 
 export type TimeSlot = { start: number; end: number };
 
-export type SessionType = { id: string; name: string; minutes: number };
+export type SessionType = {
+  id: string;
+  name: string;
+  minutes: number;
+  /** Whole pence, shown to the therapist (melfi doesn't take payment for sessions) */
+  pricePence?: number;
+};
+
+/** "£70" or "£72.50" */
+export const formatPrice = (pence: number) =>
+  `£${(pence / 100).toFixed(pence % 100 === 0 ? 0 : 2)}`;
 
 /** Where sessions happen: a room or practice (with its address), or a video call */
 export type Place = { id: string; name: string; kind: "in-person" | "remote"; address?: string };
@@ -75,30 +85,6 @@ export const usualSessionLength = (schedule: WeeklySchedule) => schedule.session
 /** "Up to 24 hours before" */
 export const describeCancellation = (hours: number) =>
   hours === 0 ? "Any time before the session" : `Up to ${hours} hours before`;
-
-/** Add a session type, or replace the one with the same id. */
-export function withSessionType(schedule: WeeklySchedule, type: SessionType): WeeklySchedule {
-  const exists = schedule.sessionTypes.some((t) => t.id === type.id);
-  return {
-    ...schedule,
-    sessionTypes: exists
-      ? schedule.sessionTypes.map((t) => (t.id === type.id ? type : t))
-      : [...schedule.sessionTypes, type],
-  };
-}
-
-/** Remove a session type, always keeping at least one. */
-export function withoutSessionType(schedule: WeeklySchedule, id: string): WeeklySchedule {
-  if (schedule.sessionTypes.length <= 1) return schedule;
-  return { ...schedule, sessionTypes: schedule.sessionTypes.filter((t) => t.id !== id) };
-}
-
-/** Make a session type the usual one by moving it to the top. */
-export function withUsualSessionType(schedule: WeeklySchedule, id: string): WeeklySchedule {
-  const type = schedule.sessionTypes.find((t) => t.id === id);
-  if (!type) return schedule;
-  return { ...schedule, sessionTypes: [type, ...schedule.sessionTypes.filter((t) => t.id !== id)] };
-}
 
 export function totalMinutes(slots: TimeSlot[]) {
   return slots.reduce((sum, slot) => sum + slot.end - slot.start, 0);

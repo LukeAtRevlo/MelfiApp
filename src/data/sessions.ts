@@ -23,6 +23,8 @@ export type Session = {
   status: SessionStatus;
   /** The place's id, for moving it or offering it again */
   placeId: string;
+  /** The kind of session it was booked as, if any */
+  sessionTypeId?: string;
 };
 
 /** Completed once it has ended, otherwise upcoming. */

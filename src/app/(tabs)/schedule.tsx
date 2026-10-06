@@ -15,6 +15,7 @@ import { SegmentedControl } from "@/components/SegmentedControl";
 import {
   WEEKDAY_NAMES,
   describeCancellation,
+  formatPrice,
   describeHours,
   sessionsThatFit,
   totalMinutes,
@@ -177,7 +178,11 @@ function BookingView() {
             key={type.id}
             title={type.name}
             subtitle={i === 0 ? "Your usual session" : undefined}
-            value={formatDuration(type.minutes)}
+            value={
+              type.pricePence !== undefined
+                ? `${formatDuration(type.minutes)} · ${formatPrice(type.pricePence)}`
+                : formatDuration(type.minutes)
+            }
             onPress={() => router.push({ pathname: "/session-type/[id]", params: { id: type.id } })}
             accessibilityLabel={`${type.name}, ${formatDuration(type.minutes)}${i === 0 ? ", your usual session" : ""}`}
             last={i === sessionTypes.length - 1}
