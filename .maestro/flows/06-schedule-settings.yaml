@@ -1,0 +1,32 @@
+# Daily limit, buffer, minimum notice and cancellation notice. Manual plan: I1, I2, J7, J8.
+appId: app.melfi
+---
+- launchApp
+- tapOn: "Schedule"
+
+# Daily limit 4 → 5
+- tapOn: "Daily limit.*"
+- tapOn: "More sessions a day"
+- assertVisible: "5 sessions a day"
+- tapOn: "Done"
+- assertVisible: "Daily limit, 5 a day"
+
+# Buffer → 20 minutes
+- tapOn: "Buffer.*"
+- tapOn: "20 minutes"
+- tapOn: "Done"
+- assertVisible: "Buffer, 20 min"
+
+# Booking: minimum notice and cancellation notice → 48 hours
+- tapOn: "Booking"
+- scrollUntilVisible:
+    element: "Minimum notice.*"
+- tapOn: "Minimum notice.*"
+- tapOn: "At least 48 hours ahead"
+- tapOn: "Done"
+- assertVisible: "Minimum notice, At least 48 hours ahead"
+- tapOn: "Cancellation notice.*"
+- tapOn: "Up to 48 hours before"
+- tapOn: "Done"
+- assertVisible: "Cancellation notice, Up to 48 hours before"
+- tapOn: "Hours"

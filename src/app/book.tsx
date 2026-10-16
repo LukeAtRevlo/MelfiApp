@@ -22,6 +22,7 @@ import {
   toDateKey,
 } from "@/lib/dates";
 import { success } from "@/lib/haptics";
+import { useAvailability } from "@/state/availability";
 import { useClients } from "@/state/clients";
 import { useSchedule } from "@/state/schedule";
 import { useSessions } from "@/state/sessions";
@@ -35,7 +36,7 @@ import { space } from "@/theme";
  * instead: same client and length, a new day, time or place.
  */
 export default function BookScreen() {
-  const params = useLocalSearchParams<{ clientId?: string; moveId?: string }>();
+  const params = useLocalSearchParams<{ clientId?: string; moveId?: string; date?: string; time?: string }>();
   const insets = useSafeAreaInsets();
   const { schedule, loaded } = useSchedule();
   const {
@@ -62,10 +63,11 @@ export default function BookScreen() {
   const [typeId, setTypeId] = useState<string>();
   const [placeId, setPlaceId] = useState<string | undefined>(moving?.placeId);
   const [date, setDate] = useState(() => {
-    const start = moving?.date ?? viewDate;
+    const start = params.date ?? moving?.date ?? viewDate;
     return start >= today ? start : today;
   });
-  const [time, setTime] = useState<number>();
+  // A time chosen elsewhere, e.g. tapped on the Free times screen
+  const [time, setTime] = useState<number | undefined>(() => (params.time ? Number(params.time) : undefined));
   const [saving, setSaving] = useState(false);
   const [problem, setProblem] = useState<string>();
 
@@ -76,15 +78,32 @@ export default function BookScreen() {
   const place =
     schedule.places.find((p) => p.id === placeId) ?? schedule.places[0];
   const length = moving?.durationMinutes ?? type?.minutes ?? 50;
-  // The session being moved doesn't block its own time
-  const times = freeTimesOn(date, length, moving?.id);
+  const day = fromDateKey(date);
+  const booked = sessionsForWeek(day).filter((s) => s.date === date).length;
+
+  // Free times come from the backend, except when moving a session (it would count that session as busy)
+  // or on a day already at the daily limit (the backend offers nothing then, but melfi never blocks a
+  // therapist from a fuller day; it just says so)
+  const worksItOutHere = !!moving || booked >= schedule.dailyCapacity;
+  const fromServer = useAvailability(
+    worksItOutHere
+      ? undefined
+      : {
+          from: date,
+          to: date,
+          length: type ? { sessionTypeId: type.id } : { durationMinutes: length },
+          locationId: place?.id,
+        },
+    booked,
+  );
+  const times = worksItOutHere
+    ? freeTimesOn(date, length, moving?.id)
+    : (fromServer.byDate[date] ?? []).map((t) => t.minutes);
   // A time picked earlier may no longer fit after changing the day or the kind of session
   const chosenTime =
     time !== undefined && times.includes(time) ? time : undefined;
 
-  const day = fromDateKey(date);
   const weekday = day.toLocaleDateString("en-GB", { weekday: "long" });
-  const booked = sessionsForWeek(day).filter((s) => s.date === date).length;
   const countsForWeek = useCallback(
     (monday: Date) => countByDate(sessionsForWeek(monday)),
     [sessionsForWeek],
@@ -191,7 +210,20 @@ export default function BookScreen() {
           <View className="px-xl">
             <ScheduleGate>
               <SessionsGate date={date}>
-                {times.length > 0 ? (
+                {!worksItOutHere && fromServer.status === "loading" ? (
+                  <Text accessibilityLiveRegion="polite" className="font-body text-body text-ink-muted">
+                    Finding your free times…
+                  </Text>
+                ) : !worksItOutHere && fromServer.status === "failed" ? (
+                  <View>
+                    <Text className="font-body text-body text-ink-muted">
+                      {fromServer.problem ?? "We couldn't find your free times."}
+                    </Text>
+                    <View className="mt-md">
+                      <Button label="Try again" variant="quiet" onPress={fromServer.retry} />
+                    </View>
+                  </View>
+                ) : times.length > 0 ? (
                   <ChoiceChips
                     label={`Free times on ${dateLabel}`}
                     options={times.map((t) => ({

@@ -18,7 +18,7 @@ import {
 } from "@/lib/auth";
 
 /**
- * The one way in, for new and returning therapists alike: Apple, Google, Microsoft, or an email
+ * The one way in, for new and returning therapists alike: Google, Microsoft, or an email
  * that gets a 6-digit code. New accounts are made along the way; afterwards, anyone who hasn't
  * finished the walkthrough starts it and everyone else goes to their diary.
  */
@@ -34,7 +34,9 @@ export default function Account() {
   const withSocial = async (method: SocialMethod) => {
     setError(undefined);
     try {
-      if (await socialSignIn(method)) continueAfterSignIn(method);
+      const result = await socialSignIn(method);
+      if (result === "signed-in") continueAfterSignIn(method);
+      if (result === "needs-name") router.push({ pathname: "/onboarding/your-name", params: { method } });
     } catch (e) {
       // Clerk already has a session: they're signed in, so carry on rather than show an error
       if (clerkErrorCode(e) === "session_exists") return continueAfterSignIn(method);

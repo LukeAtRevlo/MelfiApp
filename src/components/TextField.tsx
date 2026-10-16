@@ -12,12 +12,20 @@ type TextFieldProps = Omit<TextInputProps, "style" | "value" | "onChange" | "onC
   error?: string;
 };
 
+/** "Phone (optional)" → "phone-optional": a stable id for automated tests (see .maestro/) */
+const testIdFor = (label: string) =>
+  label
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, "-")
+    .replace(/^-|-$/g, "");
+
 /** A labelled text box: caption label above, large Lexend text inside a white row. */
 export function TextField({ label, value, onChange, hint, error, ...inputProps }: TextFieldProps) {
   return (
     <View>
       <Text className="mb-sm font-body text-caption text-ink-faint">{label}</Text>
       <TextInput
+        testID={testIdFor(label)}
         {...inputProps}
         value={value}
         onChangeText={onChange}

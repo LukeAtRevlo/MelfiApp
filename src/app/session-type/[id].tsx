@@ -1,6 +1,6 @@
 import { router, useLocalSearchParams } from "expo-router";
 import { useState } from "react";
-import { Alert, Text, View } from "react-native";
+import { Alert, Text } from "react-native";
 
 import { ApiError } from "@/api/client";
 import { Button } from "@/components/Button";
@@ -17,18 +17,8 @@ const lengthOptions = (current: number) =>
     .sort((a, b) => a - b)
     .map((minutes) => ({ value: minutes, label: formatDuration(minutes) }));
 
-/** "70" or "72.50" as typed, to whole pence; undefined if blank, NaN if it isn't a price */
-function parsePrice(text: string): number | undefined {
-  const cleaned = text.replace(/[£,\s]/g, "");
-  if (!cleaned) return undefined;
-  return /^\d{1,6}(\.\d{1,2})?$/.test(cleaned) ? Math.round(Number(cleaned) * 100) : NaN;
-}
-
-const priceText = (pence: number | undefined) =>
-  pence === undefined ? "" : (pence / 100).toFixed(pence % 100 === 0 ? 0 : 2);
-
 /**
- * Sheet: name, length and (optional) price of one session type. `id` is the type to edit, or "new" to add
+ * Sheet: name and length of one session type. `id` is the type to edit, or "new" to add
  * one. Changes are kept here until Save, then saved on the server.
  */
 export default function SessionTypeSheet() {
@@ -42,14 +32,11 @@ export default function SessionTypeSheet() {
 
   const [name, setName] = useState(existing?.name ?? "");
   const [minutes, setMinutes] = useState(existing?.minutes ?? 50);
-  const [price, setPrice] = useState(priceText(existing?.pricePence));
   const [saving, setSaving] = useState(false);
   const [problem, setProblem] = useState<string>();
 
   const trimmed = name.trim();
-  const pence = parsePrice(price);
-  const priceError = Number.isNaN(pence) ? "Use a number, like 70 or 72.50." : undefined;
-  const canSave = !!trimmed && !priceError && !saving;
+  const canSave = !!trimmed && !saving;
 
   const run = async (action: () => Promise<void>, fallback: string) => {
     setSaving(true);
@@ -71,9 +58,8 @@ export default function SessionTypeSheet() {
           ? editSessionType(existing.id, {
               ...(trimmed !== existing.name && { name: trimmed }),
               ...(minutes !== existing.minutes && { minutes }),
-              ...(pence !== existing.pricePence && { pricePence: pence ?? null }),
             })
-          : addSessionType({ name: trimmed, minutes, ...(pence !== undefined && { pricePence: pence }) }),
+          : addSessionType({ name: trimmed, minutes }),
       "We couldn't save this session type. Please try again.",
     );
 
@@ -109,25 +95,14 @@ export default function SessionTypeSheet() {
         </>
       }
     >
-      <View className="gap-lg">
-        <TextField
-          label="Name"
-          value={name}
-          onChange={setName}
-          placeholder="For example, First consultation"
-          autoCapitalize="sentences"
-          maxLength={100}
-        />
-        <TextField
-          label="Price (optional)"
-          value={price}
-          onChange={setPrice}
-          error={priceError}
-          hint="Just for your reference. melfi doesn't take payment for sessions."
-          placeholder="For example, 70"
-          keyboardType="decimal-pad"
-        />
-      </View>
+      <TextField
+        label="Name"
+        value={name}
+        onChange={setName}
+        placeholder="For example, First consultation"
+        autoCapitalize="sentences"
+        maxLength={100}
+      />
 
       <Text className="mb-sm mt-xl font-body text-caption text-ink-faint">Length</Text>
       <ChoiceChips label="Length" options={lengthOptions(existing?.minutes ?? 50)} selected={[minutes]} onPress={setMinutes} />

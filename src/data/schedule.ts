@@ -11,13 +11,7 @@ export type SessionType = {
   id: string;
   name: string;
   minutes: number;
-  /** Whole pence, shown to the therapist (melfi doesn't take payment for sessions) */
-  pricePence?: number;
 };
-
-/** "£70" or "£72.50" */
-export const formatPrice = (pence: number) =>
-  `£${(pence / 100).toFixed(pence % 100 === 0 ? 0 : 2)}`;
 
 /** Where sessions happen: a room or practice (with its address), or a video call */
 export type Place = { id: string; name: string; kind: "in-person" | "remote"; address?: string };
@@ -35,6 +29,10 @@ export type WeeklySchedule = {
   places: Place[];
   /** Clients can cancel or move a session themselves until this many hours before it; 0 is any time */
   cancellationHours: number;
+  /** Clients booking through a link can't pick a time sooner than this many hours ahead; 0 is any time */
+  minimumNoticeHours: number;
+  /** IANA time zone the hours are in, e.g. "Europe/London" */
+  timeZone: string;
 };
 
 export const WEEKDAY_NAMES = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"];
@@ -48,6 +46,7 @@ export const CAPACITY_RANGE = { min: 1, max: 12 };
 export const BUFFER_OPTIONS = [0, 10, 15, 20, 30];
 export const SESSION_LENGTH_OPTIONS = [30, 45, 50, 60, 75, 90, 120];
 export const CANCELLATION_OPTIONS = [0, 12, 24, 48, 72];
+export const MINIMUM_NOTICE_OPTIONS = [0, 2, 4, 12, 24, 48, 72];
 
 const hours = (from: number, to: number): TimeSlot => ({ start: from * 60, end: to * 60 });
 
@@ -61,6 +60,8 @@ export const defaultSchedule: WeeklySchedule = {
   sessionTypes: [{ id: "session", name: "Session", minutes: 50 }],
   places: [],
   cancellationHours: 24,
+  minimumNoticeHours: 24,
+  timeZone: "Europe/London",
 };
 
 const weekdays = (slots: TimeSlot[]): TimeSlot[][] => [slots, slots, slots, slots, slots, [], []];
@@ -85,6 +86,10 @@ export const usualSessionLength = (schedule: WeeklySchedule) => schedule.session
 /** "Up to 24 hours before" */
 export const describeCancellation = (hours: number) =>
   hours === 0 ? "Any time before the session" : `Up to ${hours} hours before`;
+
+/** "At least 24 hours ahead" */
+export const describeMinimumNotice = (hours: number) =>
+  hours === 0 ? "Any free time, even today" : `At least ${hours} ${hours === 1 ? "hour" : "hours"} ahead`;
 
 export function totalMinutes(slots: TimeSlot[]) {
   return slots.reduce((sum, slot) => sum + slot.end - slot.start, 0);

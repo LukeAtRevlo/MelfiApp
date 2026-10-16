@@ -6,6 +6,15 @@
 import type { ApiClient } from "@/api/client";
 import type { SignInMethod } from "@/state/profile";
 
+/** Paid access: a trial or subscription. Without it, the server answers 402 to anything that creates or changes */
+export type MeAccess = {
+  /** false: show the paywall */
+  hasAccess: boolean;
+  isTrial: boolean;
+  /** When the trial or paid period ends (UTC); null if none */
+  expiresAt: string | null;
+};
+
 export type Me = {
   /** melfi's own id for this account (a UUID, not Clerk's id) */
   id: string;
@@ -18,13 +27,37 @@ export type Me = {
   onboarded: boolean;
   showInsights: boolean;
   signInMethod: SignInMethod | null;
+  access: MeAccess;
 };
 
 /** The fields the app can change; send only the ones that changed. signInMethod is read-only. */
-export type MeUpdate = Partial<Pick<Me, "displayName" | "onboarded" | "showInsights">>;
+export type MeUpdate = Partial<
+  Pick<Me, "displayName" | "onboarded" | "showInsights">
+>;
 
 export const getMe = (api: ApiClient) => api.get<Me>("/me");
 
-export const updateMe = (api: ApiClient, change: MeUpdate) => api.patch<Me>("/me", change);
+/** How long one GET /me is shared: long enough to cover everything loading at sign-in */
+const SHARE_FOR_MS = 30_000;
+let shared: { owner: string; at: number; me: Promise<Me> } | undefined;
+
+/**
+ * GET /me, shared by everything that loads at sign-in. The backend creates a new account on its first
+ * request, so the rest (schedule, clients, sessions…) wait for this one rather than all racing to create
+ * it at once. `owner` is the signed-in Clerk user. A failure isn't kept, so trying again asks again.
+ */
+export function accountReady(api: ApiClient, owner: string): Promise<Me> {
+  if (shared && shared.owner === owner && Date.now() - shared.at < SHARE_FOR_MS)
+    return shared.me;
+  const entry = { owner, at: Date.now(), me: getMe(api) };
+  shared = entry;
+  entry.me.catch(() => {
+    if (shared === entry) shared = undefined;
+  });
+  return entry.me;
+}
+
+export const updateMe = (api: ApiClient, change: MeUpdate) =>
+  api.patch<Me>("/me", change);
 
 export const deleteMe = (api: ApiClient) => api.delete("/me");

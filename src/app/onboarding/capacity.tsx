@@ -2,6 +2,7 @@ import { router } from "expo-router";
 import { Pressable, Text, View } from "react-native";
 
 import { Button } from "@/components/Button";
+import { CALENDAR_SYNC_ENABLED } from "@/lib/features";
 import { Emphasis } from "@/components/Emphasis";
 import { OnboardingScreen } from "@/components/OnboardingScreen";
 import { Stepper } from "@/components/Stepper";
@@ -20,7 +21,13 @@ export default function Capacity() {
         </>
       }
       lead="The most sessions you want in a day, and time to breathe between them."
-      footer={<Button label="Continue" fullWidth onPress={() => router.push("/onboarding/calendar")} />}
+      footer={
+        <Button
+          label="Continue"
+          fullWidth
+          onPress={() => router.push(CALENDAR_SYNC_ENABLED ? "/onboarding/calendar" : "/onboarding/done")}
+        />
+      }
     >
       <Text className="font-body text-caption text-ink-faint">Daily limit</Text>
       <View className="mt-md items-center">

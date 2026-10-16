@@ -4,8 +4,16 @@
 
 import type { ApiPlace, NewPlace } from "@/api/places";
 import type { ApiSessionType } from "@/api/sessionTypes";
-import { API_WEEKDAYS, type ApiOverride, type ApiSchedule, type ApiSlot, type ApiWeekday, type NewOverride } from "@/api/schedule";
-import type { Place, SessionType, TimeSlot } from "@/data/schedule";
+import {
+  API_WEEKDAYS,
+  type ApiOverride,
+  type ApiSchedule,
+  type ApiScheduleSettings,
+  type ApiSlot,
+  type ApiWeekday,
+  type NewOverride,
+} from "@/api/schedule";
+import { defaultSchedule, type Place, type SessionType, type TimeSlot, type WeeklySchedule } from "@/data/schedule";
 import { formatTime, minutesSinceMidnight } from "@/lib/dates";
 
 export const placeFromApi = (place: ApiPlace): Place => ({
@@ -24,7 +32,6 @@ export const sessionTypeFromApi = (type: ApiSessionType): SessionType => ({
   id: type.id,
   name: type.name,
   minutes: type.durationMinutes,
-  pricePence: type.pricePence ?? undefined,
 });
 
 const slotFromApi = (slot: ApiSlot): TimeSlot => ({
@@ -78,3 +85,41 @@ export const normaliseApiOverride = (override: ApiOverride): NewOverride =>
   override.unavailable
     ? { date: override.date, unavailable: true }
     : { date: override.date, unavailable: false, slots: override.slots.map(normaliseSlot) };
+
+/** The schedule settings the app shows */
+export type ScheduleSettings = Pick<
+  WeeklySchedule,
+  "timeZone" | "bufferMinutes" | "dailyCapacity" | "cancellationHours" | "minimumNoticeHours"
+>;
+
+/** A server that doesn't send minimum notice yet uses its default */
+const minimumNoticeOf = (schedule: ApiSchedule) => schedule.minimumNoticeHours ?? defaultSchedule.minimumNoticeHours;
+
+/**
+ * The server's settings in the app's terms. "No limit" (null) becomes `fallbackLimit`: the app always plans
+ * with a daily limit, and saves it on the next sync.
+ */
+export const settingsFromApi = (schedule: ApiSchedule, fallbackLimit: number): ScheduleSettings => ({
+  timeZone: schedule.timeZone,
+  bufferMinutes: schedule.bufferMinutes,
+  dailyCapacity: schedule.dailySessionLimit ?? fallbackLimit,
+  cancellationHours: schedule.cancellationNoticeHours,
+  minimumNoticeHours: minimumNoticeOf(schedule),
+});
+
+export const settingsToApi = (settings: ScheduleSettings): ApiScheduleSettings => ({
+  timeZone: settings.timeZone,
+  bufferMinutes: settings.bufferMinutes,
+  dailySessionLimit: settings.dailyCapacity,
+  cancellationNoticeHours: settings.cancellationHours,
+  minimumNoticeHours: settings.minimumNoticeHours,
+});
+
+/** The server's settings exactly as stored, in the same form as settingsToApi, so the two can be compared */
+export const normaliseApiSettings = (schedule: ApiSchedule): ApiScheduleSettings => ({
+  timeZone: schedule.timeZone,
+  bufferMinutes: schedule.bufferMinutes,
+  dailySessionLimit: schedule.dailySessionLimit,
+  cancellationNoticeHours: schedule.cancellationNoticeHours,
+  minimumNoticeHours: minimumNoticeOf(schedule),
+});

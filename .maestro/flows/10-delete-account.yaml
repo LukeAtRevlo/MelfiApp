@@ -1,0 +1,16 @@
+# Delete the test account so the next run can sign up fresh with the same email. Manual plan: L6.
+appId: app.melfi
+---
+- launchApp
+- tapOn: "Today"
+- tapOn: "Settings"
+- scrollUntilVisible:
+    element: "Delete account"
+- tapOn: "Delete account"
+- assertVisible: "Delete your melfi account?"
+# The confirm button (Android places it on the right)
+- tapOn:
+    id: "android:id/button1"
+- extendedWaitUntil:
+    visible: "Your diary.*"
+    timeout: 20000

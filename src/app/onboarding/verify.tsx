@@ -7,7 +7,7 @@ import { Button } from "@/components/Button";
 import { CodeInput } from "@/components/CodeInput";
 import { Emphasis } from "@/components/Emphasis";
 import { OnboardingScreen } from "@/components/OnboardingScreen";
-import { CODE_LENGTH, RESEND_AFTER_SECONDS, describeAuthError, useContinueAfterSignIn } from "@/lib/auth";
+import { CODE_LENGTH, RESEND_AFTER_SECONDS, describeAuthError, needsName, useContinueAfterSignIn } from "@/lib/auth";
 
 /**
  * The 6-digit email code. `mode` says whether the previous screen started a sign-in (known email)
@@ -49,6 +49,11 @@ export default function Verify() {
     if (isSignUp) {
       const { error: verifyError } = await signUp.verifications.verifyEmailCode({ code });
       if (verifyError) return setError(describeAuthError(verifyError));
+      // New accounts need a first and last name before Clerk will create them
+      if (signUp.status === "missing_requirements" && needsName(signUp.missingFields)) {
+        router.push({ pathname: "/onboarding/your-name", params: { method: "email" } });
+        return;
+      }
       if (signUp.status !== "complete") return setError(describeAuthError(undefined));
       await signUp.finalize();
     } else {

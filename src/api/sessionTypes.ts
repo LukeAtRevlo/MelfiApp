@@ -7,17 +7,15 @@ export type ApiSessionType = {
   id: string;
   name: string;
   durationMinutes: number;
-  /** Whole pence, for display only (melfi doesn't take payment for sessions); null if not set */
-  pricePence: number | null;
   /** 0 = first = the usual one */
   position: number;
   archived: boolean;
 };
 
-export type NewSessionType = { name: string; durationMinutes: number; pricePence?: number };
+export type NewSessionType = { name: string; durationMinutes: number };
 
-/** Send only what changes; `clearPrice: true` removes the price */
-export type SessionTypeUpdate = Partial<NewSessionType> & { clearPrice?: boolean };
+/** Send only what changes */
+export type SessionTypeUpdate = Partial<NewSessionType>;
 
 /** Active types in order (archived ones too, last, with `includeArchived`) */
 export const getSessionTypes = (api: ApiClient, includeArchived = false) =>

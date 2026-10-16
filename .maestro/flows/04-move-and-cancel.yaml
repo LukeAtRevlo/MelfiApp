@@ -1,0 +1,43 @@
+# Find the session via Go to a date, move it to 11:00, then cancel it. Manual plan: D5, G1–G4.
+appId: app.melfi
+---
+- launchApp
+- runScript: ../scripts/next-weekday.js
+- tapOn: "Today"
+- tapOn: "Go to a date"
+- runFlow:
+    when:
+      true: ${output.sameMonth == "no"}
+    commands:
+      - tapOn: "Next month"
+- tapOn: "${output.dayLabel}"
+
+# The session on Today
+- extendedWaitUntil:
+    visible: "Alex Sample"
+    timeout: 15000
+- tapOn: "Alex Sample"
+
+# Move to 11:00
+- tapOn: "Move"
+- extendedWaitUntil:
+    visible: "11:00"
+    timeout: 20000
+- tapOn: "11:00"
+- tapOn: "Move to \\w{3} 11:00"
+- extendedWaitUntil:
+    visible: "Moved to.*"
+    timeout: 15000
+
+# Cancel: first keep it, then cancel for real (Android puts the second button on the right)
+- tapOn: "Alex Sample"
+- tapOn: "Cancel session"
+- tapOn:
+    id: "android:id/button2"
+- assertVisible: "Move"
+- tapOn: "Cancel session"
+- tapOn:
+    id: "android:id/button1"
+- extendedWaitUntil:
+    notVisible: "Move"
+    timeout: 15000

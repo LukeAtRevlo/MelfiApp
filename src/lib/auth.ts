@@ -16,9 +16,8 @@ export const CODE_LENGTH = 6;
 
 export type SocialMethod = Exclude<SignInMethod, "email">;
 
-/** Button labels, in the order they're offered */
+/** Button labels, in the order they're offered. Apple is left out for now (the type keeps it for older accounts) */
 export const SOCIAL_METHODS: { method: SocialMethod; label: string }[] = [
-  { method: "apple", label: "Continue with Apple" },
   { method: "google", label: "Continue with Google" },
   { method: "microsoft", label: "Continue with Microsoft" },
 ];
@@ -31,9 +30,16 @@ const STRATEGIES = { apple: "oauth_apple", google: "oauth_google", microsoft: "o
 // Lets the in-app browser hand the result back to the app once the provider is done
 WebBrowser.maybeCompleteAuthSession();
 
+/** Clerk still needs a first or last name before it will create the account */
+export const needsName = (missingFields: readonly string[] | undefined) =>
+  !!missingFields?.some((field) => field === "first_name" || field === "last_name");
+
+export type SocialSignInResult = "signed-in" | "needs-name" | "cancelled";
+
 /**
- * Apple, Google or Microsoft in an in-app browser. Resolves true once signed in (new accounts are
- * created on the way), false if the person closed the browser. Throws if Clerk refuses.
+ * Apple, Google or Microsoft in an in-app browser. Resolves "signed-in" once signed in (new accounts are
+ * created on the way), "needs-name" when a new account's provider didn't share a first and last name
+ * (ask on /onboarding/your-name), or "cancelled" if the person closed the browser. Throws if Clerk refuses.
  */
 export function useSocialSignIn() {
   const { startSSOFlow } = useSSO();
@@ -48,9 +54,11 @@ export function useSocialSignIn() {
   }, []);
 
   return useCallback(
-    async (method: SocialMethod) => {
-      const { createdSessionId } = await startSSOFlow({ strategy: STRATEGIES[method] });
-      return createdSessionId !== null;
+    async (method: SocialMethod): Promise<SocialSignInResult> => {
+      const { createdSessionId, signUp } = await startSSOFlow({ strategy: STRATEGIES[method] });
+      if (createdSessionId) return "signed-in";
+      if (signUp?.status === "missing_requirements" && needsName(signUp.missingFields)) return "needs-name";
+      return "cancelled";
     },
     [startSSOFlow],
   );

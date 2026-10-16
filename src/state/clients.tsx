@@ -1,8 +1,23 @@
 import { useAuth } from "@clerk/expo";
-import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from "react";
+import {
+  createContext,
+  useCallback,
+  useContext,
+  useEffect,
+  useMemo,
+  useState,
+  type ReactNode,
+} from "react";
 
 import { ApiError, useApi } from "@/api/client";
-import { createClient, deleteClient, getClients, updateClient, type NewClient } from "@/api/clients";
+import {
+  createClient,
+  deleteClient,
+  getClients,
+  updateClient,
+  type NewClient,
+} from "@/api/clients";
+import { accountReady } from "@/api/me";
 import { clientFromApi, type Client } from "@/data/clients";
 
 type ClientsContextValue = {
@@ -27,7 +42,12 @@ const ClientsContext = createContext<ClientsContextValue | null>(null);
 
 const byFirstName = (a: Client, b: Client) => a.name.localeCompare(b.name);
 
-type ClientList = { owner?: string; loaded: boolean; clients: Client[]; problem?: string };
+type ClientList = {
+  owner?: string;
+  loaded: boolean;
+  clients: Client[];
+  problem?: string;
+};
 
 const empty: ClientList = { loaded: false, clients: [] };
 
@@ -44,20 +64,31 @@ export function ClientsProvider({ children }: { children: ReactNode }) {
   const mine = isSignedIn && list.owner === userId ? list : empty;
   const { clients, loaded, problem } = mine;
   const setClients = useCallback(
-    (change: (current: Client[]) => Client[]) => setList((l) => ({ ...l, clients: change(l.clients).sort(byFirstName) })),
+    (change: (current: Client[]) => Client[]) =>
+      setList((l) => ({ ...l, clients: change(l.clients).sort(byFirstName) })),
     [],
   );
 
   const load = useCallback(
     (owner: string) => {
-      return getClients(api)
-        .then((records) => setList({ owner, loaded: true, clients: records.map(clientFromApi).sort(byFirstName) }))
+      return accountReady(api, owner)
+        .then(() => getClients(api))
+        .then((records) =>
+          setList({
+            owner,
+            loaded: true,
+            clients: records.map(clientFromApi).sort(byFirstName),
+          }),
+        )
         .catch((e: unknown) =>
           setList({
             owner,
             loaded: true,
             clients: [],
-            problem: e instanceof ApiError ? e.message : "We couldn't load your clients. Please try again.",
+            problem:
+              e instanceof ApiError
+                ? e.message
+                : "We couldn't load your clients. Please try again.",
           }),
         );
     },
@@ -72,7 +103,10 @@ export function ClientsProvider({ children }: { children: ReactNode }) {
     if (userId) await load(userId);
   }, [userId, load]);
 
-  const clientById = useCallback((id: string | undefined) => clients.find((c) => c.id === id), [clients]);
+  const clientById = useCallback(
+    (id: string | undefined) => clients.find((c) => c.id === id),
+    [clients],
+  );
 
   const addClient = useCallback(
     async (client: NewClient) => {
@@ -101,15 +135,36 @@ export function ClientsProvider({ children }: { children: ReactNode }) {
   );
 
   const value = useMemo(
-    () => ({ clients, clientById, addClient, editClient, eraseClient, loaded, problem, reload }),
-    [clients, clientById, addClient, editClient, eraseClient, loaded, problem, reload],
+    () => ({
+      clients,
+      clientById,
+      addClient,
+      editClient,
+      eraseClient,
+      loaded,
+      problem,
+      reload,
+    }),
+    [
+      clients,
+      clientById,
+      addClient,
+      editClient,
+      eraseClient,
+      loaded,
+      problem,
+      reload,
+    ],
   );
 
-  return <ClientsContext.Provider value={value}>{children}</ClientsContext.Provider>;
+  return (
+    <ClientsContext.Provider value={value}>{children}</ClientsContext.Provider>
+  );
 }
 
 export function useClients() {
   const context = useContext(ClientsContext);
-  if (!context) throw new Error("useClients must be used inside ClientsProvider");
+  if (!context)
+    throw new Error("useClients must be used inside ClientsProvider");
   return context;
 }

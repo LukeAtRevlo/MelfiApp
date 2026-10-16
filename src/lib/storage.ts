@@ -15,12 +15,22 @@ if (__DEV__ && LOCAL_STORAGE_DISABLED) {
  * State that survives restarts, saved on the device under `key`.
  * `ready` is false until the saved value has loaded, so screens don't flash the defaults.
  * Saved objects are merged over `initial`, so fields added later get their defaults.
- * With local storage off, it's plain in-memory state that starts from `initial`.
+ * Going back to `initial` itself (the same value, as after clearSavedData) removes the saved copy, so
+ * nothing lingers on the phone. With local storage off, it's plain in-memory state that starts from `initial`.
  */
 export function usePersistedState<T>(key: string, initial: T): [T, Dispatch<SetStateAction<T>>, boolean] {
   const [value, setValue] = useState(initial);
   const [ready, setReady] = useState(LOCAL_STORAGE_DISABLED);
   const initialRef = useRef(initial);
+
+  // Everything saved was just wiped (account deleted or signed out): forget it in memory too
+  useEffect(() => {
+    const reset = () => setValue(initialRef.current);
+    clearListeners.add(reset);
+    return () => {
+      clearListeners.delete(reset);
+    };
+  }, []);
 
   useEffect(() => {
     if (LOCAL_STORAGE_DISABLED) return;
@@ -45,7 +55,10 @@ export function usePersistedState<T>(key: string, initial: T): [T, Dispatch<SetS
   }, [key]);
 
   useEffect(() => {
-    if (ready && !LOCAL_STORAGE_DISABLED) AsyncStorage.setItem(key, JSON.stringify(value)).catch(() => {});
+    if (!ready || LOCAL_STORAGE_DISABLED) return;
+    const save =
+      value === initialRef.current ? AsyncStorage.removeItem(key) : AsyncStorage.setItem(key, JSON.stringify(value));
+    save.catch(() => {});
   }, [key, ready, value]);
 
   return [value, setValue, ready];
@@ -56,11 +69,38 @@ export function usePersistedState<T>(key: string, initial: T): [T, Dispatch<SetS
  * (sample) client names; "melfi:schedule" held the week, and "melfi:sessions:v2" sessions and booking
  * links, before they moved to the server.
  */
-const RETIRED_KEYS = ["melfi:sessions", "melfi:schedule", "melfi:sessions:v2"];
+const RETIRED_KEYS = [
+  "melfi:sessions",
+  "melfi:schedule",
+  "melfi:sessions:v2",
+  "melfi:settings",
+  // Booking links live on the backend now
+  "melfi:booking-links",
+];
 
 /** Deletes retired saved items. Safe to run on every start: removing a missing key does nothing. */
 export function clearRetiredStorage() {
   AsyncStorage.multiRemove(RETIRED_KEYS).catch(() => {
     // Not worth bothering anyone over; it's tried again next start
   });
+}
+
+/** Everything melfi saves on the phone, for wiping after the account is deleted */
+const ACCOUNT_KEYS = [
+  "melfi:profile",
+  "melfi:calendars",
+  "melfi:getting-started-dismissed",
+  "melfi:notifications-seen",
+];
+
+/** Every usePersistedState on screen, so a wipe resets what's in memory as well as what's saved */
+const clearListeners = new Set<() => void>();
+
+/**
+ * Removes all of melfi's saved data from this phone, and resets the same state in memory so the next
+ * change doesn't write it back. Runs after the account is deleted and whenever someone signs out.
+ */
+export async function clearSavedData() {
+  clearListeners.forEach((reset) => reset());
+  await AsyncStorage.multiRemove([...ACCOUNT_KEYS, ...RETIRED_KEYS]).catch(() => {});
 }

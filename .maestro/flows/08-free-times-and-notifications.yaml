@@ -1,0 +1,18 @@
+# Free times from the server, and the notifications screen. Manual plan: I9, K1.
+appId: app.melfi
+---
+- launchApp
+- tapOn: "Schedule"
+- scrollUntilVisible:
+    element: "See your free times"
+- tapOn: "See your free times"
+- extendedWaitUntil:
+    notVisible: "Finding your free times…"
+    timeout: 20000
+- assertVisible: ".*(Tap one to book it|Nothing free).*"
+- tapOn: "Cancel"
+
+- tapOn: "Today"
+- tapOn: "Notifications.*"
+- assertVisible: "Notifications"
+- back

@@ -1,8 +1,32 @@
 import { useAuth } from "@clerk/expo";
-import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import {
+  createContext,
+  useCallback,
+  useContext,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  type ReactNode,
+} from "react";
 
 import { ApiError, useApi, type ApiClient } from "@/api/client";
-import { createPlace, deletePlace, getPlaces, updatePlace, type PlaceUpdate } from "@/api/places";
+import {
+  createPlace,
+  deletePlace,
+  getPlaces,
+  updatePlace,
+  type PlaceUpdate,
+} from "@/api/places";
+import { accountReady } from "@/api/me";
+import {
+  deleteOverrideOn,
+  getOverrides,
+  getSchedule,
+  patchSchedule,
+  putOverride,
+  putSchedule,
+} from "@/api/schedule";
 import {
   createSessionType,
   deleteSessionType,
@@ -11,8 +35,12 @@ import {
   updateSessionType,
   type SessionTypeUpdate,
 } from "@/api/sessionTypes";
-import { createOverride, deleteOverride, getOverrides, getSchedule, putSchedule } from "@/api/schedule";
-import { defaultSchedule, type Place, type SessionType, type WeeklySchedule } from "@/data/schedule";
+import {
+  defaultSchedule,
+  type Place,
+  type SessionType,
+  type WeeklySchedule,
+} from "@/data/schedule";
 import { addDays, toDateKey } from "@/lib/dates";
 import {
   daysFromApi,
@@ -20,37 +48,60 @@ import {
   needsPlace,
   normaliseApiDays,
   normaliseApiOverride,
+  normaliseApiSettings,
   overrideFromApi,
   overrideToApi,
   placeFromApi,
   placeToApi,
   sessionTypeFromApi,
+  settingsFromApi,
+  settingsToApi,
+  type ScheduleSettings,
 } from "@/lib/scheduleMapping";
-import { usePersistedState } from "@/lib/storage";
+import { deviceTimeZone } from "@/lib/sessionMapping";
+import { useSubscription } from "@/state/subscription";
 
-/** Kept on the server: hours, one-off changes, places and session types. Held in memory only */
-type ServerPart = Pick<WeeklySchedule, "days" | "overrides" | "places" | "sessionTypes">;
+/** Everything here comes from the server and is held in memory only */
+type ServerPart = Pick<
+  WeeklySchedule,
+  "days" | "overrides" | "places" | "sessionTypes"
+> &
+  ScheduleSettings;
 
-/** No endpoints for these yet (PATCH /schedule), so they're saved on the phone */
-type PhonePart = Pick<WeeklySchedule, "dailyCapacity" | "bufferMinutes" | "cancellationHours">;
-
-const phoneDefaults: PhonePart = {
-  dailyCapacity: defaultSchedule.dailyCapacity,
-  bufferMinutes: defaultSchedule.bufferMinutes,
-  cancellationHours: defaultSchedule.cancellationHours,
-};
-
-const pickPhonePart = (s: WeeklySchedule): PhonePart => ({
-  dailyCapacity: s.dailyCapacity,
+const pickSettings = (s: ScheduleSettings): ScheduleSettings => ({
+  timeZone: s.timeZone,
   bufferMinutes: s.bufferMinutes,
+  dailyCapacity: s.dailyCapacity,
   cancellationHours: s.cancellationHours,
+  minimumNoticeHours: s.minimumNoticeHours,
+});
+
+/** A new account's settings: melfi's defaults, in the phone's time zone */
+const firstSettings = (): ScheduleSettings => ({
+  timeZone: deviceTimeZone(),
+  bufferMinutes: defaultSchedule.bufferMinutes,
+  dailyCapacity: defaultSchedule.dailyCapacity,
+  cancellationHours: defaultSchedule.cancellationHours,
+  minimumNoticeHours: defaultSchedule.minimumNoticeHours,
 });
 
 /** What a new account starts with, created once if there are no session types yet */
 const FIRST_SESSION_TYPE = { name: "Session", durationMinutes: 50 };
 
 /** What the server last confirmed, as JSON, to compare with what's on screen */
-type Saved = { hasSchedule: boolean; days: string; overrides: Record<string, { id: string; json: string }> };
+type Saved = {
+  hasSchedule: boolean;
+  days: string;
+  settings: string;
+  overrides: Record<string, string>;
+};
+
+const nothingSaved = (): Saved => ({
+  hasSchedule: false,
+  days: "",
+  settings: "",
+  overrides: {},
+});
 
 type LoadStatus = "idle" | "loading" | "loaded" | "failed";
 
@@ -76,24 +127,48 @@ const overrideRange = () => {
 export type ScheduleProblem = { message: string; fix: "retry" | "add-place" };
 
 const NEEDS_PLACE: ScheduleProblem = {
-  message: "Add a place where you see clients, so your working hours can be saved.",
+  message:
+    "Add a place where you see clients, so your working hours can be saved.",
   fix: "add-place",
 };
-const problem = (message: string): ScheduleProblem => ({ message, fix: "retry" });
+const problem = (message: string): ScheduleProblem => ({
+  message,
+  fix: "retry",
+});
 
-/** The server's places, week and one-off changes, plus a record of them to compare later edits with */
-async function fetchSchedule(api: ApiClient): Promise<{ server: ServerPart; archived: Place[]; saved: Saved }> {
+/** A new account's first session type, being created; shared so two loads at once don't make two */
+let creatingFirstType:
+  { owner: string; type: ReturnType<typeof createSessionType> } | undefined;
+
+function createFirstSessionType(api: ApiClient, owner: string) {
+  if (creatingFirstType?.owner === owner) return creatingFirstType.type;
+  const entry = { owner, type: createSessionType(api, FIRST_SESSION_TYPE) };
+  creatingFirstType = entry;
+  entry.type.catch(() => {
+    if (creatingFirstType === entry) creatingFirstType = undefined;
+  });
+  return entry.type;
+}
+
+/** The server's week, settings, places and one-off changes, plus a record of them to compare later edits with */
+async function fetchSchedule(
+  api: ApiClient,
+  owner: string,
+): Promise<{ server: ServerPart; archived: Place[]; saved: Saved }> {
+  // The account exists before anything else is asked for (a new one is made on the first request)
+  await accountReady(api, owner);
   const [places, week, types] = await Promise.all([
     getPlaces(api, true),
     getSchedule(api).catch((e: unknown) => {
-      // Nothing saved yet: start from the usual defaults, sent with the first change
+      // Nothing saved yet: start from melfi's defaults, sent with the first change
       if (e instanceof ApiError && e.status === 404) return null;
       throw e;
     }),
     getSessionTypes(api),
   ]);
-  // Every account needs at least one kind of session to book
-  const sessionTypes = types.length > 0 ? types : [await createSessionType(api, FIRST_SESSION_TYPE)];
+  // A new account's first kind of session is made once they have access (see the provider): creating it
+  // is a change, which the server refuses (402) before a trial has started
+  const sessionTypes = types;
   const { from, to } = overrideRange();
   // Overrides need a saved week first
   const overrides = week ? await getOverrides(api, from, to) : [];
@@ -104,13 +179,19 @@ async function fetchSchedule(api: ApiClient): Promise<{ server: ServerPart; arch
       places: places.filter((p) => !p.archived).map(placeFromApi),
       sessionTypes: sessionTypes.map(sessionTypeFromApi),
       days: week ? daysFromApi(week) : defaultSchedule.days,
-      overrides: Object.fromEntries(overrides.map((o) => [o.date, overrideFromApi(o)])),
+      overrides: Object.fromEntries(
+        overrides.map((o) => [o.date, overrideFromApi(o)]),
+      ),
+      ...(week
+        ? settingsFromApi(week, defaultSchedule.dailyCapacity)
+        : firstSettings()),
     },
     saved: {
       hasSchedule: week !== null,
       days: week ? JSON.stringify(normaliseApiDays(week)) : "",
+      settings: week ? JSON.stringify(normaliseApiSettings(week)) : "",
       overrides: Object.fromEntries(
-        overrides.map((o) => [o.date, { id: o.id, json: JSON.stringify(normaliseApiOverride(o)) }]),
+        overrides.map((o) => [o.date, JSON.stringify(normaliseApiOverride(o))]),
       ),
     },
   };
@@ -132,19 +213,22 @@ type ScheduleContextValue = {
   canRemovePlace: (id: string) => boolean;
   /** Adds a session type at the end of the list. Throws an ApiError with a calm message if it can't */
   addSessionType: (type: Omit<SessionType, "id">) => Promise<void>;
-  /** Changes a session type's name, length or price (`pricePence: null` removes the price) */
-  editSessionType: (id: string, change: { name?: string; minutes?: number; pricePence?: number | null }) => Promise<void>;
+  /** Changes a session type's name or length */
+  editSessionType: (
+    id: string,
+    change: { name?: string; minutes?: number },
+  ) => Promise<void>;
   /** Removes (archives) a session type; past sessions keep it. The last one can't be removed */
   removeSessionType: (id: string) => Promise<void>;
   /** Makes it the usual session by moving it to the top */
   makeUsualSessionType: (id: string) => Promise<void>;
   /** Any place, including removed ones, e.g. to say where a past session was */
   placeById: (id: string) => Place | undefined;
-  /** Saved settings have loaded, and the server's schedule too once signed in (or failed to) */
+  /** The server's schedule has loaded once signed in (or failed to) */
   ready: boolean;
   /**
-   * The server's hours, one-off changes and places are here. Until then `schedule` holds placeholder
-   * defaults, which mustn't be shown as the therapist's own: wrap hours on screen in ScheduleGate.
+   * The server's hours, settings, one-off changes and places are here. Until then `schedule` holds
+   * placeholder defaults, which mustn't be shown as the therapist's own: wrap hours on screen in ScheduleGate.
    */
   loaded: boolean;
   /** Why the schedule couldn't load or save; changes on screen aren't saved meanwhile */
@@ -158,61 +242,39 @@ type ScheduleContextValue = {
 const ScheduleContext = createContext<ScheduleContextValue | null>(null);
 
 /**
- * The working week for the whole app. Hours, one-off changes and places come from the backend and
- * are kept in memory; each change is shown straight away, then the differences from what the server
- * last confirmed are sent one request at a time. Nothing is sent until the server's copy has loaded,
- * so the defaults can never overwrite a real week. Daily limit, buffer, session types and
- * cancellation notice stay on the phone until the backend has endpoints for them.
+ * The working week for the whole app: hours, settings (time zone, buffer, daily limit, cancellation
+ * notice), one-off changes, places and session types, all from the backend and kept in memory. Each change
+ * is shown straight away, then the differences from what the server last confirmed are sent one request at
+ * a time. Nothing is sent until the server's copy has loaded, so the defaults can never overwrite a real week.
  */
 export function ScheduleProvider({ children }: { children: ReactNode }) {
-  const [phone, setPhone, phoneReady] = usePersistedState("melfi:settings", phoneDefaults);
   const { isLoaded, isSignedIn, userId } = useAuth();
   const api = useApi();
 
   // Tagged with the account it belongs to, so another account's week is never shown, even for a moment
   const [account, setAccount] = useState<AccountState>(idle);
   // Signed in but nothing yet for this account means it's on its way
-  const mine = !isSignedIn ? idle : account.owner === userId ? account : loading;
+  const mine = !isSignedIn
+    ? idle
+    : account.owner === userId
+      ? account
+      : loading;
   const { server, status, problem: currentProblem, archived } = mine;
-  const setProblem = useCallback((next: ScheduleProblem | undefined) => setAccount((a) => ({ ...a, problem: next })), []);
+  const setProblem = useCallback(
+    (next: ScheduleProblem | undefined) =>
+      setAccount((a) => ({ ...a, problem: next })),
+    [],
+  );
 
   // Latest values for the save queue, which runs outside React's render cycle
   const serverRef = useRef<ServerPart | undefined>(undefined);
-  const savedRef = useRef<Saved>({ hasSchedule: false, days: "", overrides: {} });
+  const savedRef = useRef<Saved>(nothingSaved());
   const queueRef = useRef<Promise<unknown>>(Promise.resolve());
 
   const showServer = useCallback((next: ServerPart) => {
     serverRef.current = next;
     setAccount((a) => ({ ...a, server: next }));
   }, []);
-
-  const load = useCallback(
-    (owner: string) => {
-      serverRef.current = undefined;
-      return fetchSchedule(api)
-        .then(({ server: loaded, archived: removed, saved }) => {
-          savedRef.current = saved;
-          serverRef.current = loaded;
-          setAccount({ owner, status: "loaded", server: loaded, archived: removed });
-        })
-        .catch((e: unknown) => {
-          const message = e instanceof ApiError ? e.message : "We couldn't load your schedule. Please try again.";
-          setAccount({ owner, status: "failed", problem: problem(message) });
-        });
-    },
-    [api],
-  );
-
-  // Signed in (or switched account): load. Signed out: drop what's held, so nothing more is sent.
-  useEffect(() => {
-    if (!isLoaded) return;
-    if (!isSignedIn || !userId) {
-      serverRef.current = undefined;
-      savedRef.current = { hasSchedule: false, days: "", overrides: {} };
-      return;
-    }
-    load(userId);
-  }, [isLoaded, isSignedIn, userId, load]);
 
   /** Sends whatever differs from what the server last confirmed. True once it all matches */
   const syncNow = useCallback(async (): Promise<boolean> => {
@@ -221,37 +283,48 @@ export function ScheduleProvider({ children }: { children: ReactNode }) {
     const saved = savedRef.current;
     const placeIds = desired.places.map((p) => p.id);
 
-    if (needsPlace([...desired.days, ...Object.values(desired.overrides)], placeIds)) {
-      setProblem(NEEDS_PLACE);
-      return false;
-    }
-
     try {
-      const days = JSON.stringify(daysToApi(desired.days, placeIds));
-      if (!saved.hasSchedule || days !== saved.days) {
-        await putSchedule(api, daysToApi(desired.days, placeIds));
+      // Settings first: they need no place, and create the schedule if there isn't one yet
+      const settings = settingsToApi(pickSettings(desired));
+      if (JSON.stringify(settings) !== saved.settings) {
+        const updated = await patchSchedule(api, settings);
+        saved.settings = JSON.stringify(normaliseApiSettings(updated));
+        if (!saved.hasSchedule) {
+          saved.hasSchedule = true;
+          saved.days = JSON.stringify(normaliseApiDays(updated));
+        }
+      }
+
+      if (
+        needsPlace(
+          [...desired.days, ...Object.values(desired.overrides)],
+          placeIds,
+        )
+      ) {
+        setProblem(NEEDS_PLACE);
+        return false;
+      }
+
+      const days = daysToApi(desired.days, placeIds);
+      const daysJson = JSON.stringify(days);
+      if (!saved.hasSchedule || daysJson !== saved.days) {
+        await putSchedule(api, days);
         saved.hasSchedule = true;
-        saved.days = days;
+        saved.days = daysJson;
       }
 
       for (const date of Object.keys(saved.overrides)) {
         if (date in desired.overrides) continue;
-        await deleteOverride(api, saved.overrides[date].id);
+        await deleteOverrideOn(api, date);
         delete saved.overrides[date];
       }
 
       for (const [date, slots] of Object.entries(desired.overrides)) {
         const payload = overrideToApi(date, slots, placeIds);
         const json = JSON.stringify(payload);
-        const existing = saved.overrides[date];
-        if (existing?.json === json) continue;
-        // No way to edit an override yet: replace it
-        if (existing) {
-          await deleteOverride(api, existing.id);
-          delete saved.overrides[date];
-        }
-        const created = await createOverride(api, payload);
-        saved.overrides[date] = { id: created.id, json };
+        if (saved.overrides[date] === json) continue;
+        await putOverride(api, payload);
+        saved.overrides[date] = json;
       }
 
       setProblem(undefined);
@@ -275,25 +348,78 @@ export function ScheduleProvider({ children }: { children: ReactNode }) {
     return run;
   }, [syncNow]);
 
+  const load = useCallback(
+    (owner: string) => {
+      serverRef.current = undefined;
+      return fetchSchedule(api, owner)
+        .then(({ server: loaded, archived: removed, saved }) => {
+          savedRef.current = saved;
+          serverRef.current = loaded;
+          setAccount({
+            owner,
+            status: "loaded",
+            server: loaded,
+            archived: removed,
+          });
+          // A saved schedule with no daily limit: the app plans with one, so save the one it shows
+          if (
+            saved.hasSchedule &&
+            JSON.stringify(settingsToApi(pickSettings(loaded))) !==
+              saved.settings
+          )
+            void sync();
+        })
+        .catch((e: unknown) => {
+          const message =
+            e instanceof ApiError
+              ? e.message
+              : "We couldn't load your schedule. Please try again.";
+          setAccount({ owner, status: "failed", problem: problem(message) });
+        });
+    },
+    [api, sync],
+  );
+
+  // Signed in (or switched account): load. Signed out: drop what's held, so nothing more is sent.
+  useEffect(() => {
+    if (!isLoaded) return;
+    if (!isSignedIn || !userId) {
+      serverRef.current = undefined;
+      savedRef.current = nothingSaved();
+      return;
+    }
+    void load(userId);
+  }, [isLoaded, isSignedIn, userId, load]);
+
   const schedule = useMemo<WeeklySchedule>(
-    () => ({ ...defaultSchedule, ...phone, ...(server ?? {}) }),
-    [phone, server],
+    () => ({ ...defaultSchedule, ...(server ?? {}) }),
+    [server],
   );
 
   const updateSchedule = useCallback(
     (change: (current: WeeklySchedule) => WeeklySchedule) => {
-      const current: WeeklySchedule = { ...defaultSchedule, ...phone, ...(serverRef.current ?? {}) };
-      const next = change(current);
-      setPhone(pickPhonePart(next));
-
-      // Until the server's copy has loaded, hours can't change: sending them could overwrite it
+      // Until the server's copy has loaded, nothing can change: sending it could overwrite the real week
       const loaded = serverRef.current;
       if (status !== "loaded" || !loaded) return;
-      if (next.days === loaded.days && next.overrides === loaded.overrides) return;
-      showServer({ ...loaded, days: next.days, overrides: next.overrides });
+      const next = change({ ...defaultSchedule, ...loaded });
+      const settingsChanged =
+        JSON.stringify(pickSettings(next)) !==
+        JSON.stringify(pickSettings(loaded));
+      if (
+        next.days === loaded.days &&
+        next.overrides === loaded.overrides &&
+        !settingsChanged
+      )
+        return;
+      showServer({
+        ...loaded,
+        ...pickSettings(next),
+        days: next.days,
+        overrides: next.overrides,
+      });
       void sync();
     },
-    [phone, setPhone, status, showServer, sync],
+    [status, showServer, sync],
   );
 
   const addPlace = useCallback(
@@ -306,7 +432,7 @@ export function ScheduleProvider({ children }: { children: ReactNode }) {
         void sync();
       } else if (userId) {
         // Added while the schedule was still loading: load again so the new place is included
-        load(userId);
+        void load(userId);
       }
       return created;
     },
@@ -317,7 +443,11 @@ export function ScheduleProvider({ children }: { children: ReactNode }) {
     async (id: string, change: PlaceUpdate) => {
       const updated = placeFromApi(await updatePlace(api, id, change));
       const loaded = serverRef.current;
-      if (loaded) showServer({ ...loaded, places: loaded.places.map((p) => (p.id === id ? updated : p)) });
+      if (loaded)
+        showServer({
+          ...loaded,
+          places: loaded.places.map((p) => (p.id === id ? updated : p)),
+        });
     },
     [api, showServer],
   );
@@ -327,7 +457,10 @@ export function ScheduleProvider({ children }: { children: ReactNode }) {
       const loaded = serverRef.current ?? server;
       if (!loaded) return false;
       const othersLeft = loaded.places.some((p) => p.id !== id);
-      return othersLeft || !needsPlace([...loaded.days, ...Object.values(loaded.overrides)], []);
+      return (
+        othersLeft ||
+        !needsPlace([...loaded.days, ...Object.values(loaded.overrides)], [])
+      );
     },
     [server],
   );
@@ -338,19 +471,28 @@ export function ScheduleProvider({ children }: { children: ReactNode }) {
       const place = loaded?.places.find((p) => p.id === id);
       if (!loaded || !place) return;
       if (!canRemovePlace(id)) {
-        throw new ApiError(400, "Your hours need at least one place. Add another place before removing this one.");
+        throw new ApiError(
+          400,
+          "Your hours need at least one place. Add another place before removing this one.",
+        );
       }
 
       // The backend won't remove a place that hours still use, and hours offer every place:
       // save the hours without it first, then remove it
-      showServer({ ...loaded, places: loaded.places.filter((p) => p.id !== id) });
+      showServer({
+        ...loaded,
+        places: loaded.places.filter((p) => p.id !== id),
+      });
       const saved = await sync();
       const reloadTruth = () => {
-        if (userId) load(userId);
+        if (userId) void load(userId);
       };
       if (!saved) {
         reloadTruth();
-        throw new ApiError(0, "We couldn't update your hours, so the place wasn't removed. Please try again.");
+        throw new ApiError(
+          0,
+          "We couldn't update your hours, so the place wasn't removed. Please try again.",
+        );
       }
       try {
         await deletePlace(api, id);
@@ -358,7 +500,10 @@ export function ScheduleProvider({ children }: { children: ReactNode }) {
       } catch (e) {
         reloadTruth();
         if (e instanceof ApiError && e.status === 409) {
-          throw new ApiError(409, "This place is still used on some dates in your hours. Change those days first.");
+          throw new ApiError(
+            409,
+            "This place is still used on some dates in your hours. Change those days first.",
+          );
         }
         throw e;
       }
@@ -375,13 +520,25 @@ export function ScheduleProvider({ children }: { children: ReactNode }) {
     [showServer],
   );
 
+  // Every account needs at least one kind of session to book. A new account gets one as soon as it has
+  // access (straight after starting the trial), not before, so nothing is saved while on the paywall.
+  const { status: access } = useSubscription();
+  const needsFirstType = status === "loaded" && server?.sessionTypes.length === 0;
+  useEffect(() => {
+    if (!needsFirstType || access !== "active" || !userId) return;
+    createFirstSessionType(api, userId)
+      .then((created) => showTypes([sessionTypeFromApi(created)]))
+      .catch(() => {
+        // Not yet allowed or offline: tried again the next time access or the schedule changes
+      });
+  }, [needsFirstType, access, userId, api, showTypes]);
+
   const addSessionType = useCallback(
     async (type: Omit<SessionType, "id">) => {
       const created = sessionTypeFromApi(
         await createSessionType(api, {
           name: type.name,
           durationMinutes: type.minutes,
-          ...(type.pricePence !== undefined && { pricePence: type.pricePence }),
         }),
       );
       showTypes([...(serverRef.current?.sessionTypes ?? []), created]);
@@ -390,14 +547,21 @@ export function ScheduleProvider({ children }: { children: ReactNode }) {
   );
 
   const editSessionType = useCallback(
-    async (id: string, change: { name?: string; minutes?: number; pricePence?: number | null }) => {
+    async (id: string, change: { name?: string; minutes?: number }) => {
       const update: SessionTypeUpdate = {
         ...(change.name !== undefined && { name: change.name }),
-        ...(change.minutes !== undefined && { durationMinutes: change.minutes }),
-        ...(change.pricePence === null ? { clearPrice: true } : change.pricePence !== undefined && { pricePence: change.pricePence }),
+        ...(change.minutes !== undefined && {
+          durationMinutes: change.minutes,
+        }),
       };
-      const updated = sessionTypeFromApi(await updateSessionType(api, id, update));
-      showTypes((serverRef.current?.sessionTypes ?? []).map((t) => (t.id === id ? updated : t)));
+      const updated = sessionTypeFromApi(
+        await updateSessionType(api, id, update),
+      );
+      showTypes(
+        (serverRef.current?.sessionTypes ?? []).map((t) =>
+          t.id === id ? updated : t,
+        ),
+      );
     },
     [api, showTypes],
   );
@@ -405,7 +569,8 @@ export function ScheduleProvider({ children }: { children: ReactNode }) {
   const removeSessionType = useCallback(
     async (id: string) => {
       const current = serverRef.current?.sessionTypes ?? [];
-      if (current.length <= 1) throw new ApiError(400, "You need at least one kind of session.");
+      if (current.length <= 1)
+        throw new ApiError(400, "You need at least one kind of session.");
       await deleteSessionType(api, id);
       showTypes(current.filter((t) => t.id !== id));
     },
@@ -423,7 +588,9 @@ export function ScheduleProvider({ children }: { children: ReactNode }) {
   );
 
   const placeById = useCallback(
-    (id: string) => server?.places.find((p) => p.id === id) ?? archived?.find((p) => p.id === id),
+    (id: string) =>
+      server?.places.find((p) => p.id === id) ??
+      archived?.find((p) => p.id === id),
     [server, archived],
   );
 
@@ -439,7 +606,7 @@ export function ScheduleProvider({ children }: { children: ReactNode }) {
     await load(userId);
   }, [userId, load]);
 
-  const ready = phoneReady && (!isSignedIn || status === "loaded" || status === "failed");
+  const ready = !isSignedIn || status === "loaded" || status === "failed";
 
   const value = useMemo(
     () => ({
@@ -460,14 +627,36 @@ export function ScheduleProvider({ children }: { children: ReactNode }) {
       retry,
       reload,
     }),
-    [schedule, updateSchedule, addPlace, editPlace, removePlace, canRemovePlace, addSessionType, editSessionType, removeSessionType, makeUsualSessionType, placeById, ready, status, currentProblem, retry, reload],
+    [
+      schedule,
+      updateSchedule,
+      addPlace,
+      editPlace,
+      removePlace,
+      canRemovePlace,
+      addSessionType,
+      editSessionType,
+      removeSessionType,
+      makeUsualSessionType,
+      placeById,
+      ready,
+      status,
+      currentProblem,
+      retry,
+      reload,
+    ],
   );
 
-  return <ScheduleContext.Provider value={value}>{children}</ScheduleContext.Provider>;
+  return (
+    <ScheduleContext.Provider value={value}>
+      {children}
+    </ScheduleContext.Provider>
+  );
 }
 
 export function useSchedule() {
   const context = useContext(ScheduleContext);
-  if (!context) throw new Error("useSchedule must be used inside ScheduleProvider");
+  if (!context)
+    throw new Error("useSchedule must be used inside ScheduleProvider");
   return context;
 }

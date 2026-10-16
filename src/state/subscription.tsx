@@ -5,12 +5,16 @@ import { Linking, Platform } from "react-native";
 import Purchases, { LOG_LEVEL, type CustomerInfo } from "react-native-purchases";
 import RevenueCatUI from "react-native-purchases-ui";
 
-import { useApi } from "@/api/client";
+import { onPaymentRequired, useApi } from "@/api/client";
 import { getSubscription, type ApiSubscription } from "@/api/billing";
-import { getMe } from "@/api/me";
+import { accountReady, getMe, type MeAccess } from "@/api/me";
 
-/** The entitlement that unlocks melfi, as set up in RevenueCat */
-export const ENTITLEMENT = "melfi_individual";
+/** The entitlement that unlocks melfi, as set up in RevenueCat and checked by the backend */
+export const ENTITLEMENT = "pro";
+
+/** After buying: ask the backend every 2 seconds, for up to 30, until RevenueCat has told it */
+const POLL_EVERY_MS = 2000;
+const POLL_FOR_MS = 30_000;
 
 /**
  * "checking": asking RevenueCat (signing in, or just opened). "failed": couldn't find out.
@@ -34,7 +38,8 @@ const SKIP_IN_EXPO_GO = __DEV__ && isRunningInExpoGo();
 
 /**
  * Where RevenueCat isn't used at all (so no keys are needed): Expo Go, and the web while developing
- * (web subscriptions are the website's job). Everyone signed in counts as subscribed there.
+ * (web subscriptions are the website's job). Everyone signed in counts as subscribed there, so testing there
+ * needs the server's paywall off (or the test account given access), or the server refuses changes (402).
  */
 const REVENUECAT_OFF = SKIP_IN_EXPO_GO || (__DEV__ && Platform.OS === "web");
 
@@ -99,6 +104,15 @@ type Checked = {
 /** What the backend knows (it's told by RevenueCat's webhooks): renewal, trial and payment problems */
 export type SubscriptionDetails = Pick<ApiSubscription, "expiresAt" | "isTrial" | "willRenew" | "billingIssue">;
 
+/** What the backend has said, for the signed-in account */
+type Backend = {
+  owner?: string;
+  /** From GET /me: whether the server lets them make changes. This decides the paywall */
+  access?: MeAccess;
+  /** From GET /billing/subscription: renewal, payment problems and where to manage it */
+  subscription?: ApiSubscription;
+};
+
 type SubscriptionContextValue = {
   status: SubscriptionStatus;
   /** Where they subscribed, once active */
@@ -123,16 +137,17 @@ type SubscriptionContextValue = {
 const SubscriptionContext = createContext<SubscriptionContextValue | null>(null);
 
 /**
- * Whether the signed-in therapist has melfi. Purchases are linked to their **melfi id** (from GET /me), as
- * the backend expects, so RevenueCat's webhooks reach the right account. Access is granted when RevenueCat
- * on the phone (entitlement `melfi_individual`, instant after buying, works offline) **or** the backend
- * (GET /billing/subscription, the answer that counts on the server) says so.
+ * Whether the signed-in therapist has melfi (a free trial or a subscription). Purchases are linked to their
+ * **melfi id** (from GET /me), as the backend expects, so RevenueCat's webhooks reach the right account.
+ * Access is granted when the backend (`access` on GET /me, the answer the server enforces) **or** RevenueCat
+ * on the phone (entitlement `pro`, instant after buying, works offline) says so. A 402 from any request means
+ * the server says no, so it's asked again and the paywall takes over.
  */
 export function SubscriptionProvider({ children }: { children: ReactNode }) {
   const { isLoaded, isSignedIn, userId } = useAuth();
   const [checked, setChecked] = useState<Checked>({ status: "inactive" });
   const [skipped, setSkipped] = useState(false);
-  const [backend, setBackend] = useState<{ owner?: string; subscription?: ApiSubscription }>({});
+  const [backend, setBackend] = useState<Backend>({});
   const api = useApi();
   // The account RevenueCat is linked to, for answers that arrive later
   const linkedTo = useRef<string | undefined>(undefined);
@@ -148,15 +163,30 @@ export function SubscriptionProvider({ children }: { children: ReactNode }) {
     });
   }, []);
 
-  /** Asks the backend what RevenueCat has told it */
+  const keepAccess = useCallback(
+    (owner: string, access: MeAccess) =>
+      setBackend((b) => (b.owner === owner ? { ...b, access } : { owner, access })),
+    [],
+  );
+
+  /** Asks the backend what RevenueCat has told it. Resolves whether the server gives access */
   const refreshBackend = useCallback(
     (owner: string) =>
-      getSubscription(api)
-        .then((subscription) => setBackend({ owner, subscription }))
+      Promise.all([
+        getMe(api).then((me) => {
+          keepAccess(owner, me.access);
+          return me.access.hasAccess;
+        }),
+        getSubscription(api).then((subscription) =>
+          setBackend((b) => (b.owner === owner ? { ...b, subscription } : { owner, subscription })),
+        ),
+      ])
+        .then(([hasAccess]) => hasAccess)
         .catch(() => {
           // Offline or not reachable: RevenueCat's answer on the phone still stands
+          return false;
         }),
-    [api],
+    [api, keepAccess],
   );
 
   const link = useCallback(
@@ -164,8 +194,11 @@ export function SubscriptionProvider({ children }: { children: ReactNode }) {
       configureOnce();
       linkedTo.current = owner;
       // RevenueCat knows the therapist by their melfi id, which the backend's webhooks use
-      getMe(api)
-        .then((me) => Purchases.logIn(me.id))
+      accountReady(api, owner)
+        .then((me) => {
+          keepAccess(owner, me.access);
+          return Purchases.logIn(me.id);
+        })
         .then(({ customerInfo }) => record(owner, customerInfo))
         .catch(() =>
           // Couldn't reach melfi or RevenueCat: RevenueCat's last answer on the phone still counts
@@ -175,7 +208,7 @@ export function SubscriptionProvider({ children }: { children: ReactNode }) {
         );
       void refreshBackend(owner);
     },
-    [api, record, refreshBackend],
+    [api, keepAccess, record, refreshBackend],
   );
 
   // Signed in: link purchases to this account. Signed out: unlink, so the next person starts fresh
@@ -203,11 +236,13 @@ export function SubscriptionProvider({ children }: { children: ReactNode }) {
   }, [record]);
 
   const mine = isSignedIn && checked.owner === userId ? checked : undefined;
-  const fromBackend = isSignedIn && backend.owner === userId ? backend.subscription : undefined;
+  const backendMine = isSignedIn && backend.owner === userId ? backend : undefined;
+  const fromBackend = backendMine?.subscription;
+  const access = backendMine?.access;
   const status: SubscriptionStatus =
     (REVENUECAT_OFF || (__DEV__ && skipped)) && isSignedIn
       ? "active"
-      : fromBackend?.hasAccess
+      : access?.hasAccess || fromBackend?.hasAccess
         ? "active"
         : (mine?.status ?? "checking");
   const source =
@@ -222,17 +257,28 @@ export function SubscriptionProvider({ children }: { children: ReactNode }) {
             willRenew: fromBackend.willRenew,
             billingIssue: fromBackend.billingIssue,
           }
-        : undefined,
-    [fromBackend],
+        : access?.hasAccess
+          ? // A trial (or access) the server knows about before the store does
+            { expiresAt: access.expiresAt, isTrial: access.isTrial, willRenew: true, billingIssue: false }
+          : undefined,
+    [fromBackend, access],
   );
 
-  // After a purchase or restore: show it straight away, then pick up the backend's copy once RevenueCat
-  // has told it (usually a few seconds)
+  // After a purchase or restore: show it straight away, then ask the backend every couple of seconds until
+  // RevenueCat has told it (usually a few seconds), so the server lets them make changes
   const apply = useCallback(
     (info: CustomerInfo) => {
       record(linkedTo.current, info);
       const owner = linkedTo.current;
-      if (owner) [3000, 10000].forEach((ms) => setTimeout(() => void refreshBackend(owner), ms));
+      if (!owner || !isEntitled(info)) return;
+      const started = Date.now();
+      const poll = () =>
+        void refreshBackend(owner).then((hasAccess) => {
+          if (!hasAccess && linkedTo.current === owner && Date.now() - started < POLL_FOR_MS) {
+            setTimeout(poll, POLL_EVERY_MS);
+          }
+        });
+      setTimeout(poll, POLL_EVERY_MS);
     },
     [record, refreshBackend],
   );
@@ -245,6 +291,17 @@ export function SubscriptionProvider({ children }: { children: ReactNode }) {
       .catch(() => {})
       .finally(() => link(userId));
   }, [userId, link]);
+
+  // The server refused a change for want of a subscription (402): it's ended, so believe the server and
+  // check again; the paywall takes over until they're back
+  useEffect(() => {
+    if (REVENUECAT_OFF || !isSignedIn || !userId) return;
+    return onPaymentRequired(() => {
+      keepAccess(userId, { hasAccess: false, isTrial: false, expiresAt: null });
+      setBackend((b) => (b.owner === userId ? { ...b, subscription: undefined } : b));
+      check();
+    });
+  }, [isSignedIn, userId, keepAccess, check]);
 
   const restore = useCallback(async () => {
     const info = await Purchases.restorePurchases();

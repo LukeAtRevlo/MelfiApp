@@ -1,0 +1,30 @@
+# From the welcome screen: email, the Clerk test code, and (for a new account) first and last name.
+# Clerk's development instance accepts 424242 for any address containing +clerk_test.
+appId: app.melfi
+---
+- tapOn: "Continue"
+- tapOn:
+    id: "email"
+- inputText: ${EMAIL}
+- hideKeyboard
+- tapOn: "Continue with email"
+- extendedWaitUntil:
+    visible: "Check your email."
+    timeout: 20000
+- tapOn:
+    id: "code"
+- inputText: "424242"
+- tapOn: "Continue"
+# New accounts: Clerk asks for a name before creating the account
+- runFlow:
+    when:
+      visible: "First name"
+    commands:
+      - tapOn:
+          id: "first-name"
+      - inputText: "Sam"
+      - tapOn:
+          id: "last-name"
+      - inputText: "Tester"
+      - hideKeyboard
+      - tapOn: "Continue"

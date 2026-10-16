@@ -1,5 +1,6 @@
 import { createContext, useContext, useMemo, type ReactNode } from "react";
 
+import { CALENDAR_SYNC_ENABLED } from "@/lib/features";
 import { usePersistedState } from "@/lib/storage";
 
 export type CalendarProvider = "google" | "outlook";
@@ -51,6 +52,8 @@ export function CalendarsProvider({ children }: { children: ReactNode }) {
   const value = useMemo<CalendarContextValue>(
     () => ({
       ...state,
+      // Hidden until real sync exists (see lib/features): anything saved from the simulation is ignored
+      connections: CALENDAR_SYNC_ENABLED ? state.connections : [],
       ready,
       connect: (provider) =>
         setState((s) =>

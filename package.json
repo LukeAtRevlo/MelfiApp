@@ -38,9 +38,12 @@
     "tailwindcss": "^3.4.17"
   },
   "devDependencies": {
+    "@types/jest": "29.5.14",
     "@types/react": "~19.2.2",
     "eslint": "^9.0.0",
     "eslint-config-expo": "~57.0.2",
+    "jest": "~29.7.0",
+    "jest-expo": "~57.0.5",
     "typescript": "~6.0.3"
   },
   "scripts": {
@@ -50,7 +53,19 @@
     "web": "expo start --web",
     "lint": "expo lint",
     "go": "expo start --go",
-    "go:tunnel": "expo start --go --tunnel"
+    "go:tunnel": "expo start --go --tunnel",
+    "test": "jest",
+    "test:watch": "jest --watch"
   },
-  "private": true
+  "private": true,
+  "jest": {
+    "preset": "jest-expo",
+    "globalSetup": "<rootDir>/jest.global-setup.js",
+    "moduleNameMapper": {
+      "^@/(.*)$": "<rootDir>/src/$1"
+    },
+    "testMatch": [
+      "<rootDir>/__tests__/**/*-test.ts?(x)"
+    ]
+  }
 }

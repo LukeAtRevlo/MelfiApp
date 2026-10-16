@@ -12,17 +12,17 @@ import { useFonts } from "expo-font";
 import { router, Stack } from "expo-router";
 import * as SplashScreen from "expo-splash-screen";
 import { StatusBar } from "expo-status-bar";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Pressable, Text } from "react-native";
 
 import { ToastProvider } from "@/components/Toast";
 import { useInApp } from "@/lib/auth";
-import { clearRetiredStorage } from "@/lib/storage";
+import { clearRetiredStorage, clearSavedData } from "@/lib/storage";
 import { CalendarsProvider, useCalendars } from "@/state/calendars";
 import { ClientsProvider } from "@/state/clients";
 import { ProfileProvider, useProfile } from "@/state/profile";
 import { ScheduleProvider, useSchedule } from "@/state/schedule";
-import { SessionsProvider, useSessions } from "@/state/sessions";
+import { SessionsProvider } from "@/state/sessions";
 import { SubscriptionProvider, useSubscription } from "@/state/subscription";
 import { ViewDateProvider } from "@/state/viewDate";
 import { colors, fonts, fontSizes, radii } from "@/theme";
@@ -66,11 +66,17 @@ const form = (title: string) => ({
  */
 function AppStack() {
   const auth = useAuth();
+  // Signed out, however it happened: nothing from that account stays on this phone
+  const wasSignedIn = useRef(auth.isSignedIn);
+  useEffect(() => {
+    if (!auth.isLoaded) return;
+    if (wasSignedIn.current && !auth.isSignedIn) void clearSavedData();
+    wasSignedIn.current = auth.isSignedIn;
+  }, [auth.isLoaded, auth.isSignedIn]);
   const inApp = useInApp();
   const profile = useProfile();
   const schedule = useSchedule();
   const calendars = useCalendars();
-  const sessions = useSessions();
   const subscription = useSubscription();
   // At start-up, also wait to know whether they're subscribed, so a subscriber never glimpses the paywall
   const ready =
@@ -78,10 +84,16 @@ function AppStack() {
     profile.ready &&
     schedule.ready &&
     calendars.ready &&
-    sessions.ready &&
     (!auth.isSignedIn || subscription.status !== "checking");
-  // Through the walkthrough: subscribers get the diary, everyone else the paywall
+  // Signed in without a trial or subscription: the paywall, straight after signing in, so the trial covers
+  // setting up (the server won't save the walkthrough's answers without one). While it's still being
+  // checked, someone new carries on with the walkthrough and a returning therapist sees the paywall's
+  // "checking" state.
   const subscribed = subscription.status === "active";
+  const signedIn = !!auth.isSignedIn;
+  const checking = subscription.status === "checking";
+  const needsPaywall = signedIn && !subscribed && (inApp || !checking);
+  const inWalkthrough = !signedIn || (!inApp && !needsPaywall);
 
   // Wait only once, behind the splash screen. Later loads (after signing in, say) happen with the
   // screens in place: unmounting the navigator then would send someone back to the start of sign-up.
@@ -110,6 +122,7 @@ function AppStack() {
         <Stack.Screen name="settings/index" options={{ title: "Settings" }} />
         <Stack.Screen name="settings/calendars" options={{ title: "Calendars" }} />
         <Stack.Screen name="settings/profile" options={{ title: "Profile" }} />
+        <Stack.Screen name="notifications" options={{ title: "Notifications" }} />
 
         <Stack.Screen name="day/[day]" options={sheet} />
         <Stack.Screen name="date/[date]" options={sheet} />
@@ -121,21 +134,23 @@ function AppStack() {
         <Stack.Screen name="buffer" options={sheet} />
         <Stack.Screen name="session-type/[id]" options={sheet} />
         <Stack.Screen name="cancellation" options={sheet} />
+        <Stack.Screen name="minimum-notice" options={sheet} />
         <Stack.Screen name="place/[id]" options={sheet} />
         <Stack.Screen name="new-session" options={sheet} />
         <Stack.Screen name="book" options={form("Book a session")} />
         <Stack.Screen name="booking-link" options={form("Send a booking link")} />
+        <Stack.Screen name="free-times" options={form("Free times")} />
         <Stack.Screen name="client/[id]" options={sheet} />
         <Stack.Screen name="session/[id]" options={sheet} />
         <Stack.Screen name="new-client" options={sheet} />
         <Stack.Screen name="connect/[provider]" options={sheet} />
       </Stack.Protected>
 
-      <Stack.Protected guard={inApp && !subscribed}>
+      <Stack.Protected guard={needsPaywall}>
         <Stack.Screen name="subscribe" options={{ headerShown: false, gestureEnabled: false }} />
       </Stack.Protected>
 
-      <Stack.Protected guard={!inApp}>
+      <Stack.Protected guard={inWalkthrough}>
         <Stack.Screen name="onboarding" options={{ headerShown: false }} />
       </Stack.Protected>
     </Stack>

@@ -22,7 +22,7 @@ lowercase: **melfi**.
    or an anonymous RevenueCat id instead. If the ids differ, someone who pays on the website won't be recognised in
    the app or by the backend.
 3. **One source of truth for access: RevenueCat, via the melfi backend.** Access is the RevenueCat entitlement
-   **`melfi_individual`**, which the backend reports as `hasAccess` from `GET /api/v1/billing/subscription`. Never
+   **`pro`**, which the backend reports as `hasAccess` from `GET /api/v1/billing/subscription`. Never
    decide access yourself (no "paid" flag in the website's database, no checking Stripe directly).
 
 ## How to take payment: RevenueCat Web Billing
@@ -51,7 +51,7 @@ app sees it straight away.
   design the paywall in RevenueCat, but a page in melfi's own style is preferred (see Design).
 - **Check access:** the backend's `GET /api/v1/billing/subscription` (`hasAccess`) is the answer that counts. Right
   after a purchase it takes a few seconds to update (RevenueCat tells it by webhook), so poll it every 2 seconds for
-  up to 30 seconds, or show RevenueCat's own answer meanwhile: `"melfi_individual" in (await
+  up to 30 seconds, or show RevenueCat's own answer meanwhile: `"pro" in (await
   purchases.getCustomerInfo()).entitlements.active`.
 
 Check the current RevenueCat Web SDK docs (https://www.revenuecat.com/docs/web/web-billing/web-sdk) for exact
@@ -116,7 +116,7 @@ that payments are processed by Stripe through RevenueCat.
 ## Set-up someone needs to do (not code)
 
 1. RevenueCat: create a **Web Billing** app in the same project as the iOS and Android apps, connect Stripe, create the
-   web product(s), attach them to the **`melfi_individual`** entitlement, and add them to the **current offering**.
+   web product(s), attach them to the **`pro`** entitlement, and add them to the **current offering**.
 2. Clerk: add the website's domain to the **same** Clerk application the app uses.
 3. Legal: Terms and Privacy Policy pages, including auto-renewal and cancellation wording.
 

@@ -1,10 +1,11 @@
 import { router } from "expo-router";
-import { CalendarClock, CalendarDays, CalendarPlus, MapPin, Video } from "lucide-react-native";
+import { CalendarClock, CalendarDays, CalendarPlus, Clock, MapPin, Video } from "lucide-react-native";
 import { useState } from "react";
 import { Pressable, ScrollView, Text, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { AddRow } from "@/components/AddRow";
+import { CalendarPrompt } from "@/components/CalendarPrompt";
 import { Emphasis } from "@/components/Emphasis";
 import { FadeIn, directionBetween, type FadeDirection } from "@/components/FadeIn";
 import { useTabBarInset } from "@/components/FloatingTabBar";
@@ -15,13 +16,14 @@ import { SegmentedControl } from "@/components/SegmentedControl";
 import {
   WEEKDAY_NAMES,
   describeCancellation,
-  formatPrice,
+  describeMinimumNotice,
   describeHours,
   sessionsThatFit,
   totalMinutes,
   usualSessionLength,
 } from "@/data/schedule";
 import { formatDuration, fromDateKey, toDateKey } from "@/lib/dates";
+import { CALENDAR_SYNC_ENABLED } from "@/lib/features";
 import { describeConnected, useCalendars } from "@/state/calendars";
 import { useSchedule } from "@/state/schedule";
 import { colors, shadows, space } from "@/theme";
@@ -86,6 +88,9 @@ function HoursView() {
 
   return (
     <>
+      {/* Until a calendar is connected or this is dismissed */}
+      <CalendarPrompt className="mb-xl" />
+
       <View className="flex-row gap-md">
         <StatTile label="Daily limit" value={String(dailyCapacity)} unit="a day" onPress={() => router.push("/daily-limit")} />
         <StatTile
@@ -137,6 +142,12 @@ function HoursView() {
               );
             })}
             <ListRow
+              leading={<CalendarClock color={colors.inkMuted} size={20} strokeWidth={2} />}
+              title="See your free times"
+              subtitle="The next two weeks, ready to book"
+              onPress={() => router.push("/free-times")}
+            />
+            <ListRow
               leading={<CalendarPlus color={colors.inkMuted} size={20} strokeWidth={2} />}
               title="Change a specific day"
               subtitle="Different hours or a day off, just once"
@@ -147,16 +158,20 @@ function HoursView() {
         </ScheduleGate>
       </View>
 
-      <SectionLabel>Other calendars</SectionLabel>
-      <View className="mt-md overflow-hidden rounded-card border border-ink-line bg-white">
-        <ListRow
-          leading={<CalendarDays color={colors.inkMuted} size={20} strokeWidth={2} />}
-          title={blocking.length ? `Busy times from ${describeConnected(blocking)}` : "Connect a calendar"}
-          subtitle={blocking.length ? "Synced, kept free for booking" : "Keep busy times from Google or Outlook free"}
-          onPress={() => router.push("/settings/calendars")}
-          last
-        />
-      </View>
+      {CALENDAR_SYNC_ENABLED && (
+        <>
+          <SectionLabel>Other calendars</SectionLabel>
+          <View className="mt-md overflow-hidden rounded-card border border-ink-line bg-white">
+            <ListRow
+              leading={<CalendarDays color={colors.inkMuted} size={20} strokeWidth={2} />}
+              title={blocking.length ? `Busy times from ${describeConnected(blocking)}` : "Connect a calendar"}
+              subtitle={blocking.length ? "Synced, kept free for booking" : "Keep busy times from Google or Outlook free"}
+              onPress={() => router.push("/settings/calendars")}
+              last
+            />
+          </View>
+        </>
+      )}
     </>
   );
 }
@@ -178,11 +193,7 @@ function BookingView() {
             key={type.id}
             title={type.name}
             subtitle={i === 0 ? "Your usual session" : undefined}
-            value={
-              type.pricePence !== undefined
-                ? `${formatDuration(type.minutes)} · ${formatPrice(type.pricePence)}`
-                : formatDuration(type.minutes)
-            }
+            value={formatDuration(type.minutes)}
             onPress={() => router.push({ pathname: "/session-type/[id]", params: { id: type.id } })}
             accessibilityLabel={`${type.name}, ${formatDuration(type.minutes)}${i === 0 ? ", your usual session" : ""}`}
             last={i === sessionTypes.length - 1}
@@ -225,8 +236,15 @@ function BookingView() {
         </View>
       </ScheduleGate>
 
-      <SectionLabel>Cancellation notice</SectionLabel>
+      <SectionLabel>Notice</SectionLabel>
       <View className="mt-md overflow-hidden rounded-card border border-ink-line bg-white">
+        <ListRow
+          leading={<Clock color={colors.inkMuted} size={20} strokeWidth={2} />}
+          title={describeMinimumNotice(schedule.minimumNoticeHours)}
+          subtitle="How soon clients can book through a link"
+          onPress={() => router.push("/minimum-notice")}
+          accessibilityLabel={`Minimum notice, ${describeMinimumNotice(schedule.minimumNoticeHours)}`}
+        />
         <ListRow
           leading={<CalendarClock color={colors.inkMuted} size={20} strokeWidth={2} />}
           title={describeCancellation(schedule.cancellationHours)}

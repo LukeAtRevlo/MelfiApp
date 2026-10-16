@@ -1,0 +1,19 @@
+# Create a booking link for Alex and open the share sheet. Manual plan: H1, H3.
+appId: app.melfi
+---
+- launchApp
+- tapOn: "Today"
+- tapOn: "New session"
+- tapOn: "Send a booking link.*"
+- tapOn: "Choose Alex Sample"
+- extendedWaitUntil:
+    visible: "Alex will see .*"
+    timeout: 20000
+- tapOn: "Share link with Alex"
+# The backend made the link and Android's share sheet is open; close it without sharing
+- extendedWaitUntil:
+    notVisible: "Share link with Alex"
+    timeout: 15000
+- back
+- assertVisible: "Share link with Alex"
+- tapOn: "Cancel"

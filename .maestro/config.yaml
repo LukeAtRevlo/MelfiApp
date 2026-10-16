@@ -1,0 +1,18 @@
+# Maestro end-to-end flows for melfi. Run them all, in order, with:
+#   maestro test .maestro
+# See .maestro/README.md for setup.
+flows:
+  - flows/*
+executionOrder:
+  continueOnFailure: false
+  flowsOrder:
+    - 01-sign-up-and-setup
+    - 02-add-client
+    - 03-book-session
+    - 04-move-and-cancel
+    - 05-booking-link
+    - 06-schedule-settings
+    - 07-one-off-day
+    - 08-free-times-and-notifications
+    - 09-sign-out-and-in
+    - 10-delete-account

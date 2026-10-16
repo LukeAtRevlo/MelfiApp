@@ -1,0 +1,25 @@
+# Add a client and open their page. Manual plan: E1, E4.
+appId: app.melfi
+---
+- launchApp
+- tapOn: "Clients"
+- tapOn: "Add a client"
+- tapOn:
+    id: "first-name"
+- inputText: "Alex"
+- tapOn:
+    id: "last-name"
+- inputText: "Sample"
+- tapOn:
+    id: "email"
+- inputText: "alex.sample@example.com"
+- hideKeyboard
+- tapOn: "Add client"
+- extendedWaitUntil:
+    visible: "Alex Sample"
+    timeout: 15000
+
+- tapOn: "Alex Sample.*"
+- assertVisible: "Send booking link"
+- assertVisible: "Edit details"
+- tapOn: "Close"

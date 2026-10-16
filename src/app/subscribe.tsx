@@ -68,9 +68,10 @@ function PlanOption(props: { pkg: PurchasesPackage; selected: boolean; bestValue
 }
 
 /**
- * Shown after the walkthrough to anyone without melfi: melfi's own paywall. Plans, prices and trials come
+ * Shown straight after signing in to anyone without a trial or subscription (before the walkthrough, so the
+ * trial covers setting up), and whenever access ends: melfi's own paywall. Plans, prices and trials come
  * from RevenueCat's current offering (in the customer's currency), and buying goes through the App Store or
- * Google Play. Subscribing or restoring opens the diary straight away (the root layout's guard switches over).
+ * Google Play. Subscribing or restoring carries on to the walkthrough or the diary straight away (the root layout's guards switch over).
  * Covers what the stores require: price and period, auto-renewal, how to cancel, Terms, Privacy, Restore.
  */
 export default function SubscribeScreen() {
@@ -189,10 +190,10 @@ export default function SubscribeScreen() {
       <ScrollView contentContainerStyle={{ paddingTop: insets.top + space.xxl, paddingHorizontal: space.xl, paddingBottom: space.xl }}>
         <BrandHeart size={48} />
         <Text accessibilityRole="header" className="mt-xl font-display text-title text-ink">
-          Your calm <Emphasis>diary</Emphasis>, ready.
+          Your calm <Emphasis>diary</Emphasis> awaits.
         </Text>
         <Text className="mt-md font-body text-body text-ink-soft">
-          Subscribe to keep your hours, clients and sessions together in one calm place.
+          Choose a plan to set up and keep your hours, clients and sessions together in one calm place.
         </Text>
 
         <View className="mt-xl gap-md">

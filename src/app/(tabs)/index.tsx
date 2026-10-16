@@ -1,11 +1,10 @@
 import { router } from "expo-router";
-import { CalendarDays, CalendarSearch, ChevronRight, Clock, Settings, X } from "lucide-react-native";
+import { Bell, CalendarSearch, ChevronRight, Clock, Settings } from "lucide-react-native";
 import { useCallback, useEffect, useState } from "react";
 import { Pressable, RefreshControl, ScrollView, Text, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { Badge } from "@/components/Badge";
-import { Button } from "@/components/Button";
 import { Emphasis } from "@/components/Emphasis";
 import { FadeIn, directionBetween, type FadeDirection } from "@/components/FadeIn";
 import { GettingStarted } from "@/components/GettingStarted";
@@ -24,6 +23,7 @@ import { countByDate, sortByStartTime } from "@/data/sessions";
 import { addDays, fromDateKey, relativeDay, startOfWeek, toDateKey, weekDays } from "@/lib/dates";
 import { getWeekInsight } from "@/lib/insights";
 import { useCalendars } from "@/state/calendars";
+import { useNotifications } from "@/state/notifications";
 import { useProfile } from "@/state/profile";
 import { usePullToRefresh } from "@/state/refresh";
 import { useSchedule } from "@/state/schedule";
@@ -39,7 +39,8 @@ export default function TodayScreen() {
   const tabBarInset = useTabBarInset();
   const { schedule, loaded: scheduleLoaded } = useSchedule();
   const { dailyCapacity } = schedule;
-  const { connections, promptDismissed, dismissPrompt } = useCalendars();
+  const { connections } = useCalendars();
+  const { unseenCount } = useNotifications();
   const { showInsights } = useProfile();
   const now = new Date();
   const today = toDateKey(now);
@@ -85,7 +86,6 @@ export default function TodayScreen() {
   const nextSession = isToday ? sessions.find((s) => s.status === "upcoming") : undefined;
   // The soonest session on a later day than the one showing (loaded up to eight weeks ahead)
   const nextAfter = upcomingSessions.find((s) => s.date > selectedDate);
-  const showCalendarPrompt = connections.length === 0 && !promptDismissed;
 
   const dayHours = hoursForDate(schedule, selectedDate);
   const dayChanged = isChanged(schedule, selectedDate);
@@ -119,6 +119,12 @@ export default function TodayScreen() {
         </View>
         <View className="flex-row gap-sm">
           <IconButton icon={CalendarSearch} label="Go to a date" onPress={() => router.push("/go-to-date")} />
+          <IconButton
+            icon={Bell}
+            label={unseenCount ? `Notifications, ${unseenCount} new` : "Notifications"}
+            dot={unseenCount > 0}
+            onPress={() => router.push("/notifications")}
+          />
           <IconButton icon={Settings} label="Settings" onPress={() => router.push("/settings")} />
         </View>
       </View>
@@ -163,30 +169,6 @@ export default function TodayScreen() {
 
       {/* New accounts: add a client, then book. Hides itself once both are done */}
       <GettingStarted />
-
-      {/* Shown once, until a calendar is connected or the card is dismissed */}
-      {showCalendarPrompt && (
-        <View className={`mx-xl rounded-card border border-ink-line bg-white p-lg ${showInsights && isThisWeek && insightReady ? "mt-md" : "mt-xxl"}`}>
-          <View className="flex-row items-start gap-md">
-            <CalendarDays color={colors.ink} size={20} strokeWidth={2} />
-            <Text className="flex-1 font-body text-body text-ink">
-              Connect Google or Outlook so your busy times are kept free.
-            </Text>
-            <Pressable
-              onPress={dismissPrompt}
-              accessibilityRole="button"
-              accessibilityLabel="Dismiss"
-              hitSlop={12}
-              className="-mr-xs -mt-xs h-8 w-8 items-center justify-center rounded-pill active:bg-ink-wash"
-            >
-              <X color={colors.inkMuted} size={18} strokeWidth={2} />
-            </Pressable>
-          </View>
-          <View className="ml-xxxl mt-md">
-            <Button label="Connect calendar" variant="quiet" onPress={() => router.push("/settings/calendars")} />
-          </View>
-        </View>
-      )}
 
       {/* Slides in again whenever another date is picked; the session cards then follow one by one */}
       <FadeIn

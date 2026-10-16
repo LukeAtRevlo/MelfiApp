@@ -1,6 +1,7 @@
 import type { LucideIcon } from "lucide-react-native";
 import { Pressable } from "react-native";
 
+import { BrandDot } from "@/components/BrandDot";
 import { colors, shadows } from "@/theme";
 
 type IconButtonProps = {
@@ -9,10 +10,12 @@ type IconButtonProps = {
   label: string;
   onPress?: () => void;
   disabled?: boolean;
+  /** A small yellow dot in the corner, e.g. for something unread. Say so in the label too */
+  dot?: boolean;
 };
 
 /** A round white button holding one icon, lifted slightly off the page. */
-export function IconButton({ icon: Icon, label, onPress, disabled = false }: IconButtonProps) {
+export function IconButton({ icon: Icon, label, onPress, disabled = false, dot = false }: IconButtonProps) {
   return (
     <Pressable
       onPress={onPress}
@@ -24,6 +27,7 @@ export function IconButton({ icon: Icon, label, onPress, disabled = false }: Ico
       style={disabled ? undefined : shadows.card}
     >
       <Icon color={colors.ink} size={20} strokeWidth={2} />
+      {dot && <BrandDot size={10} style={{ position: "absolute", top: 9, right: 10 }} />}
     </Pressable>
   );
 }

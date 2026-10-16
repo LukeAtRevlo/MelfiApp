@@ -1,0 +1,64 @@
+# A new therapist signs up with email and goes through the walkthrough. Manual plan: A1–A6, C1, C4, C6–C9, D1.
+appId: app.melfi
+env:
+  EMAIL: ${EMAIL || "melfi-e2e+clerk_test@example.com"}
+---
+- launchApp:
+    clearState: true
+- assertVisible: "Your diary.*"
+- runFlow: ../subflows/sign-in.yaml
+
+# Display name, filled in from the account name
+- extendedWaitUntil:
+    visible: "How should clients.*"
+    timeout: 20000
+- assertVisible: "Sam Tester"
+- tapOn: "Continue"
+
+# Places: one in person, one video
+- extendedWaitUntil:
+    visible: "In person"
+    timeout: 10000
+- tapOn: "In person"
+- tapOn:
+    id: "place-name"
+- inputText: "Test Clinic"
+- tapOn:
+    id: "address"
+- inputText: "1 Test Street, London"
+- hideKeyboard
+- scrollUntilVisible:
+    element: "Video call"
+- tapOn: "Video call"
+- tapOn:
+    id: "what-you-call-it"
+- inputText: "Zoom"
+- hideKeyboard
+- tapOn: "Continue"
+
+# Hours (default preset), capacity (defaults). The calendar step is hidden while sync is off
+# (CALENDAR_SYNC_ENABLED); if it's on, it's skipped here
+- extendedWaitUntil:
+    visible: "Weekdays, with a lunch break"
+    timeout: 20000
+- tapOn: "Continue"
+- extendedWaitUntil:
+    visible: "Daily limit"
+    timeout: 10000
+- tapOn: "Continue"
+- runFlow:
+    when:
+      visible: "Skip for now"
+    commands:
+      - tapOn: "Skip for now"
+- extendedWaitUntil:
+    visible: "Open my diary"
+    timeout: 10000
+- tapOn: "Open my diary"
+
+# Today
+- extendedWaitUntil:
+    visible: "TODAY|Today"
+    timeout: 20000
+- assertVisible: "Schedule"
+- assertVisible: "Clients"

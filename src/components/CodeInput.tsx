@@ -37,6 +37,7 @@ export function CodeInput({ value, onChange, length = 6 }: CodeInputProps) {
         maxLength={length}
         autoFocus
         caretHidden
+        testID="code"
         accessibilityLabel={`${length}-digit code`}
         className="absolute bottom-0 left-0 right-0 top-0 text-transparent opacity-0"
       />

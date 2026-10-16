@@ -12,8 +12,10 @@ import { shadows } from "@/theme";
 
 export default function DisplayName() {
   const { signOut } = useClerk();
-  const { displayName, updateProfile } = useProfile();
-  const [value, setValue] = useState(displayName);
+  const { displayName, accountName, updateProfile } = useProfile();
+  // Starts with the name they chose before, or else the name on their account, until they type
+  const [typed, setTyped] = useState<string>();
+  const value = typed ?? (displayName || accountName);
   const name = value.trim();
 
   // Signed in with the wrong account partway through: sign out and start again
@@ -48,7 +50,7 @@ export default function DisplayName() {
       <TextField
         label="Display name"
         value={value}
-        onChange={setValue}
+        onChange={setTyped}
         placeholder="e.g. Dr Jennifer Melfi"
         autoCapitalize="words"
         autoComplete="name"

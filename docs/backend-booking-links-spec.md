@@ -29,7 +29,7 @@ The booking page needs these on the server (today they live only on the therapis
 
 ### Session types: built
 
-Already in the API (`/session-types`, with `position` and `pricePence`, and `sessionTypeId` on sessions). The booking
+Already in the API (`/session-types`, with `position`, and `sessionTypeId` on sessions). The booking
 page offers the link's `sessionTypeIds` using each type's `durationMinutes`. The app creates a first type ("Session",
 50 minutes) for a new account if it has none.
 

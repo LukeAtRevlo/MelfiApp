@@ -6,9 +6,10 @@ import Animated, { Easing, FadeInUp, ReduceMotion } from "react-native-reanimate
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { colors, motion, space } from "@/theme";
+import { CALENDAR_SYNC_ENABLED } from "@/lib/features";
 
 /** Steps with a progress bar: account, name, hours, capacity, calendar */
-export const ONBOARDING_STEPS = 5;
+export const ONBOARDING_STEPS = CALENDAR_SYNC_ENABLED ? 5 : 4;
 
 type OnboardingScreenProps = {
   /** 1-based step for the progress bar; omit on the welcome and done screens */

@@ -1,0 +1,24 @@
+# Sign out, then back in with the same email: straight to Today, client still there. Manual plan: A11, L5.
+appId: app.melfi
+env:
+  EMAIL: ${EMAIL || "melfi-e2e+clerk_test@example.com"}
+---
+- launchApp
+- tapOn: "Today"
+- tapOn: "Settings"
+- scrollUntilVisible:
+    element: "Sign out"
+- tapOn: "Sign out"
+- extendedWaitUntil:
+    visible: "Your diary.*"
+    timeout: 15000
+
+- runFlow: ../subflows/sign-in.yaml
+- extendedWaitUntil:
+    visible: "Schedule"
+    timeout: 20000
+- assertNotVisible: "How should clients.*"
+- tapOn: "Clients"
+- extendedWaitUntil:
+    visible: "Alex Sample"
+    timeout: 15000

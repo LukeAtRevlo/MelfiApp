@@ -1,0 +1,18 @@
+# Book Alex at 10:00 on a weekday two or more days ahead. Manual plan: F1, F5.
+appId: app.melfi
+---
+- launchApp
+- runScript: ../scripts/next-weekday.js
+# Opens the booking screen on that date with 10:00 (600 minutes) chosen, as Free times does
+- openLink: "melfiapp://book?date=${output.date}&time=600"
+- extendedWaitUntil:
+    visible: "Choose Alex Sample"
+    timeout: 15000
+- tapOn: "Choose Alex Sample"
+- extendedWaitUntil:
+    visible: "Book \\w{3} 10:00"
+    timeout: 20000
+- tapOn: "Book \\w{3} 10:00"
+- extendedWaitUntil:
+    visible: "Booked .* with Alex"
+    timeout: 15000

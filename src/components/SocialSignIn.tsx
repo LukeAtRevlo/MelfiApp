@@ -8,7 +8,7 @@ type SocialSignInProps = {
 };
 
 /**
- * Apple, Google and Microsoft sign-in, with an "or" divider before the email option.
+ * Google and Microsoft sign-in (Apple is switched off for now), with an "or" divider before the email option.
  * When wiring up Clerk: Apple and Google use native hooks (useSignInWithApple, useSignInWithGoogle);
  * Microsoft uses the browser flow (useSSO with strategy "oauth_microsoft"). Each brand has button
  * rules, so swap these for expo-apple-authentication's AppleAuthenticationButton and branded

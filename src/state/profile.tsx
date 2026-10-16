@@ -1,8 +1,8 @@
 import { useAuth } from "@clerk/expo";
-import { createContext, useContext, useEffect, useMemo, type ReactNode } from "react";
+import { createContext, useContext, useEffect, useMemo, useState, type ReactNode } from "react";
 
 import { useApi } from "@/api/client";
-import { getMe, updateMe, type Me, type MeUpdate } from "@/api/me";
+import { accountReady, updateMe, type Me, type MeUpdate } from "@/api/me";
 import { usePersistedState } from "@/lib/storage";
 
 /** How the therapist created their account; a Google or Microsoft account can also bring its calendar */
@@ -37,6 +37,8 @@ const fromMe = (me: Me, current: Profile): Profile => ({
 
 type ProfileContextValue = Profile & {
   ready: boolean;
+  /** Their name on the account (first and last, from Clerk via GET /me), to suggest a display name. Not saved */
+  accountName: string;
   updateProfile: (change: Partial<Profile>) => void;
 };
 
@@ -51,20 +53,24 @@ export function ProfileProvider({ children }: { children: ReactNode }) {
   const [profile, setProfile, ready] = usePersistedState("melfi:profile", emptyProfile);
   const { isLoaded, isSignedIn, userId } = useAuth();
   const api = useApi();
+  // Held in memory only: it's only ever a suggestion
+  const [account, setAccount] = useState<{ owner?: string; name: string }>({ name: "" });
 
   // Signed in (or switched account): take the backend's copy. Signed out: forget this account's details.
   useEffect(() => {
     // Wait for the saved copy too, or it could load over the reset below
     if (!isLoaded || !ready) return;
-    if (!isSignedIn) {
+    if (!isSignedIn || !userId) {
       setProfile(emptyProfile);
       return;
     }
 
     let cancelled = false;
-    getMe(api)
+    accountReady(api, userId)
       .then((me) => {
-        if (!cancelled) setProfile((current) => fromMe(me, current));
+        if (cancelled) return;
+        setProfile((current) => fromMe(me, current));
+        setAccount({ owner: userId ?? undefined, name: [me.firstName, me.lastName].filter(Boolean).join(" ").trim() });
       })
       .catch(() => {
         // Offline or the backend is down: carry on with the copy saved on the device
@@ -78,6 +84,7 @@ export function ProfileProvider({ children }: { children: ReactNode }) {
     () => ({
       ...profile,
       ready,
+      accountName: account.owner === userId ? account.name : "",
       updateProfile: (change) => {
         // Show the change straight away, then save it
         setProfile((p) => ({ ...p, ...change }));
@@ -90,7 +97,7 @@ export function ProfileProvider({ children }: { children: ReactNode }) {
         });
       },
     }),
-    [profile, ready, setProfile, api, isSignedIn],
+    [profile, ready, account, userId, setProfile, api, isSignedIn],
   );
 
   return <ProfileContext.Provider value={value}>{children}</ProfileContext.Provider>;

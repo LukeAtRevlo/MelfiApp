@@ -1,0 +1,26 @@
+# Swipe to next month and change one date's hours just once. Manual plan: I7.
+appId: app.melfi
+---
+- launchApp
+- tapOn: "Schedule"
+- scrollUntilVisible:
+    element: "Change a specific day"
+- tapOn: "Change a specific day"
+
+# Swipe the calendar to next month (the gesture added for Go to a date)
+- swipe:
+    start: "85%, 55%"
+    end: "15%, 55%"
+    duration: 300
+# The 15th of next month, whatever weekday it falls on
+- tapOn: "\\w+day 15 \\w+"
+
+- extendedWaitUntil:
+    visible: "Working this day"
+    timeout: 10000
+# The label and the switch both read "Working this day"; the switch is the second
+- tapOn:
+    text: "Working this day"
+    index: 1
+- tapOn: "Done"
+- assertNotVisible: "Working this day"

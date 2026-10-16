@@ -47,11 +47,27 @@ export class ApiError extends Error {
   }
 }
 
+type PaymentRequiredListener = () => void;
+const paymentRequiredListeners = new Set<PaymentRequiredListener>();
+
+/**
+ * Called whenever the server answers 402 (no trial or subscription), so the paywall can take over.
+ * Returns a function that stops listening.
+ */
+export function onPaymentRequired(listener: PaymentRequiredListener) {
+  paymentRequiredListeners.add(listener);
+  return () => {
+    paymentRequiredListeners.delete(listener);
+  };
+}
+
 const friendlyMessage = (status: number) => {
   if (status === 0)
     return "We couldn't reach melfi. Check your connection and try again.";
   if (status === 401 || status === 403)
     return "Please sign in again to carry on.";
+  if (status === 402)
+    return "You'll need a subscription or free trial to make changes.";
   if (status === 404) return "We couldn't find that. It may have been removed.";
   if (status === 409)
     return "That was changed somewhere else. Please try again.";
@@ -68,6 +84,8 @@ async function request<T>(
   method: Method,
   path: string,
   body?: unknown,
+  /** Statuses the caller expects and handles (e.g. 404 before anything is saved): not logged as problems */
+  expected: readonly number[] = [],
 ): Promise<T> {
   const token = await getToken();
   const controller = new AbortController();
@@ -114,11 +132,13 @@ async function request<T>(
       field("code"),
       field("message"),
     );
-    if (__DEV__)
+    if (__DEV__ && !expected.includes(response.status))
       console.warn(
         `[api] ${method} ${path} → ${response.status}`,
         error.detail ?? "",
       );
+    if (response.status === 402)
+      paymentRequiredListeners.forEach((listener) => listener());
     throw error;
   }
   return data as T;
@@ -133,7 +153,10 @@ function safeParse(text: string): unknown {
 }
 
 export type ApiClient = {
-  get: <T>(path: string) => Promise<T>;
+  get: <T>(
+    path: string,
+    options?: { expected?: readonly number[] },
+  ) => Promise<T>;
   post: <T>(path: string, body?: unknown) => Promise<T>;
   patch: <T>(path: string, body: unknown) => Promise<T>;
   put: <T>(path: string, body: unknown) => Promise<T>;
@@ -155,7 +178,8 @@ export function useApi(): ApiClient {
   return useMemo(() => {
     const token = () => getTokenRef.current();
     return {
-      get: (path) => request(token, "GET", path),
+      get: (path, options) =>
+        request(token, "GET", path, undefined, options?.expected),
       post: (path, body) => request(token, "POST", path, body),
       patch: (path, body) => request(token, "PATCH", path, body),
       put: (path, body) => request(token, "PUT", path, body),
