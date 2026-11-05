@@ -1,5 +1,5 @@
 import { router } from "expo-router";
-import { CalendarClock, CalendarDays, CalendarPlus, Clock, MapPin, Video } from "lucide-react-native";
+import { CalendarClock, CalendarDays, CalendarPlus, Clock, Mail, MapPin, Video } from "lucide-react-native";
 import { useState } from "react";
 import { Pressable, ScrollView, Text, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
@@ -253,6 +253,13 @@ function BookingView() {
           accessibilityLabel={`Cancellation notice, ${describeCancellation(schedule.cancellationHours)}`}
           last
         />
+      </View>
+      {/* Sent by the backend; nothing to set */}
+      <View className="mt-md flex-row items-start gap-sm px-xs">
+        <Mail color={colors.inkMuted} size={16} strokeWidth={2} style={{ marginTop: 2 }} />
+        <Text className="flex-1 font-body text-caption text-ink-muted">
+          Clients get a reminder email at 9am the day before each session. If they reply, it comes to you.
+        </Text>
       </View>
     </>
   );

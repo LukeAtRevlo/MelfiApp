@@ -5,7 +5,7 @@ import { useEffect, useRef, useState, type Dispatch, type SetStateAction } from 
  * For testing against the backend: EXPO_PUBLIC_DISABLE_LOCAL_STORAGE=true in .env.local stops the app
  * reading or saving anything on the phone, so every start is clean. Sign-in still persists (Clerk).
  */
-export const LOCAL_STORAGE_DISABLED = process.env.EXPO_PUBLIC_DISABLE_LOCAL_STORAGE === "true";
+const LOCAL_STORAGE_DISABLED = process.env.EXPO_PUBLIC_DISABLE_LOCAL_STORAGE === "true";
 
 if (__DEV__ && LOCAL_STORAGE_DISABLED) {
   console.warn("[storage] Local storage is off (EXPO_PUBLIC_DISABLE_LOCAL_STORAGE). Nothing is saved on this phone.");

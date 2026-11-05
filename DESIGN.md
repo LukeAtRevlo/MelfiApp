@@ -181,7 +181,8 @@ melfi talks like a kind, organised colleague.
 ## 8. Privacy rules (product promises, never break these)
 
 - **AI never sees client details.** Insights are written from schedule totals only (session counts, capacity, hours, breaks). No client names, notes, contact details or anything that identifies a client may be sent to an AI model. This promise is published on the website.
-- Client-facing booking pages show nothing personal until the client has verified with a one-time code.
+- Client-facing booking pages never show anything personal about the client. There is no one-time code:
+  anyone with a booking link can book once, so the page must stay safe to forward.
 - Sessions added to Google or Outlook are titled "melfi session" by default. Client names go into calendar events only if the therapist turns on "Show client names in events", because calendars are shared and shown on lock screens.
 - Therapy is sensitive: even "this person is a client" is private information. Never show client names in notifications on the lock screen without the therapist opting in.
 

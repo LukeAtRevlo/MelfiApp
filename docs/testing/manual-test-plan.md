@@ -162,6 +162,11 @@ Result key: ✅ as expected · ❌ wrong (note what happened) · ➖ not applica
 | J6 | Remove a place used in your hours. | Refused kindly ("used in your schedule…"). | |
 | J7 **[auto]** | **Minimum notice** → choose 48 hours → Done. | Row shows "At least 48 hours ahead"; booking link counts drop accordingly. | |
 | J8 **[auto]** | **Cancellation notice** → choose 48 hours → Done. | Row shows "Up to 48 hours before". | |
+| J9 | Under Notice. | A note: clients get a reminder email at 9am the day before each session. | |
+| J10 | Book a session for tomorrow before 9am today (client with your own `+test` email). | Reminder email arrives at 9am tomorrow, with date, time, place and session; replying goes to you. | |
+| J11 | Book one for tomorrow *after* 9am today. | No reminder (they've only just arranged it). | |
+| J12 | Move a session after its reminder has gone. | A new reminder for the new time. | |
+| J13 | Cancel a session before its reminder. | No reminder. | |
 
 ## K. Notifications
 

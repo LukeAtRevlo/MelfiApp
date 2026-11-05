@@ -10,7 +10,7 @@ import { getSubscription, type ApiSubscription } from "@/api/billing";
 import { accountReady, getMe, type MeAccess } from "@/api/me";
 
 /** The entitlement that unlocks melfi, as set up in RevenueCat and checked by the backend */
-export const ENTITLEMENT = "pro";
+const ENTITLEMENT = "pro";
 
 /** After buying: ask the backend every 2 seconds, for up to 30, until RevenueCat has told it */
 const POLL_EVERY_MS = 2000;

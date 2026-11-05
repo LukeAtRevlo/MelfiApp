@@ -20,7 +20,7 @@ import { WeekStrip } from "@/components/WeekStrip";
 import { getExternalEventsForWeek } from "@/data/externalEvents";
 import { describeHours, hoursForDate, isChanged } from "@/data/schedule";
 import { countByDate, sortByStartTime } from "@/data/sessions";
-import { addDays, fromDateKey, relativeDay, startOfWeek, toDateKey, weekDays } from "@/lib/dates";
+import { addDays, fromDateKey, minutesSinceMidnight, relativeDay, startOfWeek, toDateKey, weekDays } from "@/lib/dates";
 import { getWeekInsight } from "@/lib/insights";
 import { useCalendars } from "@/state/calendars";
 import { useNotifications } from "@/state/notifications";
@@ -71,9 +71,23 @@ export default function TodayScreen() {
     connections.map((c) => c.provider),
   );
 
-  // Written from this week's sessions, so only once they've arrived
+  // Written from this week's sessions, so only once they've arrived. Only times and totals go in:
+  // nothing about who the sessions are with
   const insightReady = weekStatus(now) === "loaded";
-  const insight = getWeekInsight(weekDays(now), countByDate(sessionsForWeek(now)), dailyCapacity);
+  const insight = getWeekInsight({
+    now,
+    sessions: sessionsForWeek(now).map((s) => {
+      const start = minutesSinceMidnight(s.startsAt);
+      return { date: s.date, start, end: start + s.durationMinutes };
+    }),
+    pastWeeks: [1, 2, 3, 4].map((weeksAgo) => {
+      const week = addDays(now, -7 * weeksAgo);
+      return weekStatus(week) === "loaded" ? sessionsForWeek(week).length : undefined;
+    }),
+    capacity: dailyCapacity,
+    bufferMinutes: schedule.bufferMinutes,
+    workingDays: weekDays(now).filter((day) => hoursForDate(schedule, toDateKey(day)).length > 0).length,
+  });
 
   const weekLabel = isThisWeek ? "This week" : `${shortDate(days[0])} – ${shortDate(days[6])}`;
   const insightAction = insight.action;

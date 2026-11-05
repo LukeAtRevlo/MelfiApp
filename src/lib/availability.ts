@@ -6,7 +6,7 @@ import { hoursForDate, type WeeklySchedule } from "@/data/schedule";
 import { minutesSinceMidnight, toDateKey } from "@/lib/dates";
 
 /** Free times are offered on the hour and half hour */
-export const OFFER_STEP = 30;
+const OFFER_STEP = 30;
 
 type Busy = { startsAt: string; durationMinutes?: number; endsAt?: string };
 

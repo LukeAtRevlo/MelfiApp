@@ -2,18 +2,16 @@
 
 _Last updated: [TBC: date published]_
 
-> **Draft.** Have a solicitor or data protection adviser review this before it goes live. Anything marked
-> [TBC] still needs filling in.
 
 melfi is a diary app for therapists and other practitioners. We look after two kinds of people's
 information: **practitioners** who use melfi, and **their clients**, whose bookings melfi keeps. This policy
 explains what we collect, why, who we share it with, and the choices you have.
 
-We've tried to write it plainly. If anything is unclear, email us at [TBC: privacy@melfi.care].
+We've tried to write it plainly. If anything is unclear, email us at support@melfi.care.
 
 ## 1. Who we are
 
-melfi is run by [TBC: company name], a company registered in [TBC: England and Wales] (company number
+melfi is run by Revlo Technologies, a company registered in England and Wales (company number
 [TBC]), at [TBC: registered address]. We're registered with the Information Commissioner's Office (ICO),
 registration number [TBC].
 
@@ -47,8 +45,7 @@ How we're responsible for information depends on whose it is:
 | Bookings | Session dates and times, place, session type, and whether a session was attended, cancelled or missed | Your practitioner, or you when you book |
 | Booking page checks | The one-time code we email you, and when it was used | Us |
 
-**melfi doesn't store therapy notes or the content of sessions.** [TBC: confirm this stays true. Update
-this section if notes are ever added.]
+**melfi doesn't store therapy notes or the content of sessions.**
 
 Being someone's client of a therapist can say something about their health, so we treat all client
 information as sensitive and protect it accordingly.
@@ -63,7 +60,7 @@ information as sensitive and protect it accordingly.
 | Keeping melfi secure, preventing misuse and fixing problems | Legitimate interests: keeping the service safe and working |
 | Weekly insights (optional) | Legitimate interests. You can switch them off at any time |
 | Telling you about important changes to melfi | Legitimate interests, or contract where the change affects your use |
-| Marketing emails | Consent only. [TBC: confirm whether you'll send any] |
+| Marketing emails | Consent only.
 
 For client information, the practitioner is responsible for having a lawful basis, and a condition for
 health information, before adding it to melfi. For practitioners in health or social care, this is
@@ -144,7 +141,7 @@ You have the right to:
 - withdraw consent you've given.
 
 Practitioners can delete their account at any time in **Settings → Delete account**. For anything else,
-email [TBC: privacy@melfi.care]. We'll reply within one month.
+email support@melfi.care. We'll reply within one month.
 
 If you're a client, your practitioner controls your details, so it's usually quickest to ask them. If you
 contact us instead, we'll pass your request on and help them answer it.

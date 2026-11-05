@@ -40,7 +40,7 @@ export const WEEKDAY_NAMES = ["Monday", "Tuesday", "Wednesday", "Thursday", "Fri
 /** Earliest start and latest finish offered when picking times */
 export const DAY_START = 6 * 60;
 export const DAY_END = 22 * 60;
-export const TIME_STEP = 15;
+const TIME_STEP = 15;
 
 export const CAPACITY_RANGE = { min: 1, max: 12 };
 export const BUFFER_OPTIONS = [0, 10, 15, 20, 30];
