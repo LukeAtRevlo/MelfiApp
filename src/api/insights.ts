@@ -1,0 +1,75 @@
+// /insights: totals for a date range from the diary, a summary sentence, things that need the therapist,
+// and what happened recently (docs/API.md, Insights).
+// Privacy: clients appear only as ids here. The app fills in names from its client list, held in memory.
+// Nothing in this file ever sends client details anywhere: the backend writes any AI sentence from totals.
+
+import type { ApiClient } from "@/api/client";
+
+export type ApiInsightTotals = {
+  /** The range, both included, in the therapist's time zone */
+  fromDate: string;
+  toDate: string;
+  days: number;
+  /** Cancelled sessions don't count anywhere; did-not-attend counts as a session but not as hours */
+  sessions: number;
+  /** To one decimal place */
+  hoursWithClients: number;
+  daysWorked: number;
+  /** The day with the most sessions; null with none */
+  fullestDay: { date: string; sessions: number } | null;
+  /** The schedule's limit, or null if none */
+  dailySessionLimit: number | null;
+  daysOverLimit: number;
+  restDays: number;
+  /** Date key → sessions that day; days with none are left out */
+  sessionsByDate: Record<string, number>;
+};
+
+export type ApiInsightSummary = {
+  /** PENDING while an AI sentence is being written: ask again in a few seconds (text is null meanwhile) */
+  status: "READY" | "PENDING";
+  /** RULES: melfi's own wording. AI: written by the AI, from the totals only */
+  source: "RULES" | "AI";
+  text: string | null;
+  generatedAt: string | null;
+};
+
+export type ApiNeedsYouItem = {
+  /** Pass to dismissInsightItem */
+  id: string;
+  /** A booked session on a date marked as a day off, or outside that day's hours */
+  type: "DAY_OFF" | "OUTSIDE_HOURS";
+  sessionId: string;
+  clientId: string;
+  /** UTC */
+  startDateTime: string;
+  endDateTime: string;
+};
+
+export type ApiRecentItem = {
+  type: "BOOKED_VIA_LINK" | "REMINDER_SENT" | "LINK_ENDED_UNUSED";
+  /** UTC */
+  at: string;
+  clientId: string;
+  sessionId: string | null;
+  bookingLinkId: string | null;
+};
+
+export type ApiInsights = {
+  timeZone: string;
+  totals: ApiInsightTotals;
+  /** 3 sessions or fewer: too little to sum up */
+  quiet: boolean;
+  summary: ApiInsightSummary;
+  needsYou: ApiNeedsYouItem[];
+  /** Newest first */
+  recent: ApiRecentItem[];
+};
+
+/** Both dates included ("YYYY-MM-DD", the therapist's time zone); at most 92 days */
+export const getInsights = (api: ApiClient, from: string, to: string) =>
+  api.get<ApiInsights>(`/insights?from=${from}&to=${to}`);
+
+/** "Keep it" / "Done" on a needs-you item: it stays gone. Dismissing twice is fine */
+export const dismissInsightItem = (api: ApiClient, id: string) =>
+  api.post<void>(`/insights/items/${encodeURIComponent(id)}/dismiss`);

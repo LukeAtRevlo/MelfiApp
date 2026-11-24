@@ -4,6 +4,7 @@ import type { ComponentProps } from "react";
 import { Pressable, Text, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
+import { BrandDot } from "@/components/BrandDot";
 import { colors, shadows, space } from "@/theme";
 
 type TabBarProps = Parameters<NonNullable<ComponentProps<typeof Tabs>["tabBar"]>>[0] & {
@@ -38,6 +39,9 @@ export function FloatingTabBar({ state, descriptors, navigation, insets, onNewSe
           const { options } = descriptors[route.key];
           const focused = state.index === index;
           const label = options.title ?? route.name;
+          // A badge shows as melfi's small yellow dot, not a number; the count is read out instead
+          const badge = options.tabBarBadge;
+          const spokenLabel = badge ? `${label}, ${badge} ${badge === 1 ? "thing needs" : "things need"} you` : label;
 
           const onPress = () => {
             const event = navigation.emit({ type: "tabPress", target: route.key, canPreventDefault: true });
@@ -52,10 +56,11 @@ export function FloatingTabBar({ state, descriptors, navigation, insets, onNewSe
               onPress={onPress}
               accessibilityRole="tab"
               accessibilityState={{ selected: focused }}
-              accessibilityLabel={label}
+              accessibilityLabel={spokenLabel}
               className={`h-14 flex-1 items-center justify-center rounded-pill ${focused ? "bg-ink" : ""}`}
             >
               {options.tabBarIcon?.({ focused, color: focused ? colors.paper : colors.inkMuted, size: 20 })}
+              {!!badge && <BrandDot size={9} style={{ position: "absolute", top: 8, right: "28%" }} />}
               <Text className={`mt-0.5 font-body text-caption ${focused ? "text-paper" : "text-ink-muted"}`}>
                 {label}
               </Text>

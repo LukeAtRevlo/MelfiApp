@@ -20,6 +20,7 @@ import { useInApp } from "@/lib/auth";
 import { clearRetiredStorage, clearSavedData } from "@/lib/storage";
 import { CalendarsProvider, useCalendars } from "@/state/calendars";
 import { ClientsProvider } from "@/state/clients";
+import { InsightsProvider } from "@/state/insights";
 import { ProfileProvider, useProfile } from "@/state/profile";
 import { ScheduleProvider, useSchedule } from "@/state/schedule";
 import { SessionsProvider } from "@/state/sessions";
@@ -122,7 +123,6 @@ function AppStack() {
         <Stack.Screen name="settings/index" options={{ title: "Settings" }} />
         <Stack.Screen name="settings/calendars" options={{ title: "Calendars" }} />
         <Stack.Screen name="settings/profile" options={{ title: "Profile" }} />
-        <Stack.Screen name="notifications" options={{ title: "Notifications" }} />
 
         <Stack.Screen name="day/[day]" options={sheet} />
         <Stack.Screen name="date/[date]" options={sheet} />
@@ -180,10 +180,12 @@ export default function RootLayout() {
               <ClientsProvider>
                 <SessionsProvider>
                   <ViewDateProvider>
-                    <ToastProvider>
-                      <AppStack />
-                      <StatusBar style="dark" />
-                    </ToastProvider>
+                    <InsightsProvider>
+                      <ToastProvider>
+                        <AppStack />
+                        <StatusBar style="dark" />
+                      </ToastProvider>
+                    </InsightsProvider>
                   </ViewDateProvider>
                 </SessionsProvider>
               </ClientsProvider>

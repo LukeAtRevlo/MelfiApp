@@ -1,5 +1,5 @@
 import { router } from "expo-router";
-import { Bell, CalendarSearch, ChevronRight, Clock, Settings } from "lucide-react-native";
+import { CalendarSearch, ChevronRight, Clock, Settings } from "lucide-react-native";
 import { useCallback, useEffect, useState } from "react";
 import { Pressable, RefreshControl, ScrollView, Text, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
@@ -23,7 +23,6 @@ import { countByDate, sortByStartTime } from "@/data/sessions";
 import { addDays, fromDateKey, minutesSinceMidnight, relativeDay, startOfWeek, toDateKey, weekDays } from "@/lib/dates";
 import { getWeekInsight } from "@/lib/insights";
 import { useCalendars } from "@/state/calendars";
-import { useNotifications } from "@/state/notifications";
 import { useProfile } from "@/state/profile";
 import { usePullToRefresh } from "@/state/refresh";
 import { useSchedule } from "@/state/schedule";
@@ -40,7 +39,6 @@ export default function TodayScreen() {
   const { schedule, loaded: scheduleLoaded } = useSchedule();
   const { dailyCapacity } = schedule;
   const { connections } = useCalendars();
-  const { unseenCount } = useNotifications();
   const { showInsights } = useProfile();
   const now = new Date();
   const today = toDateKey(now);
@@ -133,12 +131,6 @@ export default function TodayScreen() {
         </View>
         <View className="flex-row gap-sm">
           <IconButton icon={CalendarSearch} label="Go to a date" onPress={() => router.push("/go-to-date")} />
-          <IconButton
-            icon={Bell}
-            label={unseenCount ? `Notifications, ${unseenCount} new` : "Notifications"}
-            dot={unseenCount > 0}
-            onPress={() => router.push("/notifications")}
-          />
           <IconButton icon={Settings} label="Settings" onPress={() => router.push("/settings")} />
         </View>
       </View>

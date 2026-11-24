@@ -1,0 +1,354 @@
+import { LinearGradient } from "expo-linear-gradient";
+import { router, useFocusEffect } from "expo-router";
+import { BellRing, CalendarDays, Check, CreditCard, Link2, Mail, Sparkles, type LucideIcon } from "lucide-react-native";
+import { useCallback, useEffect, useRef, useState } from "react";
+import { RefreshControl, ScrollView, Text, View } from "react-native";
+import Animated from "react-native-reanimated";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
+
+import { ApiError } from "@/api/client";
+import type { ApiInsights, ApiNeedsYouItem, ApiRecentItem } from "@/api/insights";
+import { BreathingDot } from "@/components/BreathingDot";
+import { Button } from "@/components/Button";
+import { Emphasis } from "@/components/Emphasis";
+import { FadeIn, staggeredEntering } from "@/components/FadeIn";
+import { useTabBarInset } from "@/components/FloatingTabBar";
+import { SegmentedControl } from "@/components/SegmentedControl";
+import { useToast } from "@/components/Toast";
+import { describeDay, formatTime, toDateKey } from "@/lib/dates";
+import { hoursNumber, type InsightPeriod, type NeedsYouEntry } from "@/lib/insightsView";
+import { useClients } from "@/state/clients";
+import { useInsights } from "@/state/insights";
+import type { AppNotification, NotificationKind } from "@/state/notifications";
+import { useSubscription } from "@/state/subscription";
+import { useViewDate } from "@/state/viewDate";
+import { colors, fonts, gradients, radii, shadows, space } from "@/theme";
+
+const PERIODS: { value: InsightPeriod; label: string }[] = [
+  { value: "week", label: "Week" },
+  { value: "month", label: "Month" },
+];
+
+/** How many recent things to show; older ones aren't news any more */
+const RECENT_LIMIT = 8;
+
+/** "Today at 9:12", "Yesterday at 18:00", "Mon 17 Nov at 9:00" */
+const whenWords = (iso: string) => {
+  const at = new Date(iso);
+  return `${describeDay(toDateKey(at))} at ${formatTime(at.getHours() * 60 + at.getMinutes())}`;
+};
+
+const plural = (count: number, word: string) => `${count} ${word}${count === 1 ? "" : "s"}`;
+
+/** Used when the AI took too long: plain words from the totals, never a blank card */
+const sentenceFromTotals = ({ totals }: ApiInsights) =>
+  totals.sessions === 0
+    ? "Nothing booked yet."
+    : `${plural(totals.sessions, "session")} across ${plural(totals.daysWorked, "day")}.`;
+
+const PHONE_ICONS: Record<NotificationKind, LucideIcon> = {
+  payment: CreditCard,
+  trial: Sparkles,
+  ending: CreditCard,
+  "over-limit": CalendarDays,
+};
+
+const RECENT_ICONS: Record<ApiRecentItem["type"], LucideIcon> = {
+  BOOKED_VIA_LINK: Link2,
+  REMINDER_SENT: Mail,
+  LINK_ENDED_UNUSED: BellRing,
+};
+
+/** The dark summary card (APP-02), with the breathing dot while the sentence is written (APP-19) */
+function SummaryCard({ data, pending, gaveUp }: { data?: ApiInsights; pending: boolean; gaveUp: boolean }) {
+  const sentence = data ? (data.summary.text ?? (gaveUp ? sentenceFromTotals(data) : undefined)) : undefined;
+  const writing = !data || (pending && !sentence);
+
+  // A quiet week: a lighter card with melfi's own words (APP-03)
+  if (data?.quiet && !writing) {
+    return (
+      <View className="rounded-card bg-ink-wash p-xl">
+        <Text className="font-body text-caption text-ink-muted">Summary</Text>
+        <Text className="mt-sm font-body text-body text-ink-soft">{sentence}</Text>
+      </View>
+    );
+  }
+
+  return (
+    <LinearGradient
+      colors={gradients.insight}
+      start={{ x: 0, y: 0 }}
+      end={{ x: 1, y: 1 }}
+      style={[{ borderRadius: radii.card, padding: space.xl }, shadows.lifted]}
+    >
+      <Text className="font-body text-caption text-paper-soft">Summary</Text>
+      <View accessibilityLiveRegion="polite" accessibilityState={{ busy: writing }}>
+        {writing ? (
+          <View className="mt-sm min-h-24 gap-md">
+            <View className="flex-row items-center gap-sm">
+              <BreathingDot size={18} />
+              <Text style={{ fontFamily: fonts.displayItalic }} className="text-lead text-paper">
+                Looking over your diary…
+              </Text>
+            </View>
+            <View className="h-3 w-full rounded-pill bg-paper-line" />
+            <View className="h-3 w-3/5 rounded-pill bg-paper-line" />
+          </View>
+        ) : (
+          <FadeIn trigger={sentence ?? ""}>
+            <Text className="mt-sm font-body text-lead text-paper">{sentence}</Text>
+          </FadeIn>
+        )}
+      </View>
+
+      {data && (
+        <View className="mt-lg flex-row gap-md border-t border-paper-line pt-lg">
+          <Stat value={String(data.totals.sessions)} label={data.totals.sessions === 1 ? "session" : "sessions"} />
+          <Stat value={hoursNumber(data.totals.hoursWithClients)} label={`${data.totals.hoursWithClients === 1 ? "hour" : "hours"} with clients`} />
+          <Stat value={String(data.totals.restDays)} label={data.totals.restDays === 1 ? "rest day" : "rest days"} />
+        </View>
+      )}
+    </LinearGradient>
+  );
+}
+
+function Stat({ value, label }: { value: string; label: string }) {
+  return (
+    <View className="flex-1" accessible accessibilityLabel={`${value} ${label}`}>
+      <Text className="font-display text-title text-paper">{value}</Text>
+      <Text className="font-body text-caption text-paper-soft">{label}</Text>
+    </View>
+  );
+}
+
+/** A session on a day off or outside hours: move it, or keep it and stop being asked */
+function SessionNeedsYou({ item, clientName, onKeep }: { item: ApiNeedsYouItem; clientName: string; onKeep: () => void }) {
+  const start = new Date(item.startDateTime);
+  const when = `${describeDay(toDateKey(start))} at ${formatTime(start.getHours() * 60 + start.getMinutes())}`;
+  return (
+    <View className="rounded-card bg-white p-lg" style={shadows.card}>
+      <View className="flex-row items-center gap-sm">
+        <CalendarDays color={colors.ink} size={18} strokeWidth={2} />
+        <Text className="font-body text-caption uppercase tracking-wider text-ink-faint">
+          {item.type === "DAY_OFF" ? "Day off" : "Outside your hours"}
+        </Text>
+      </View>
+      <Text accessibilityRole="header" className="mt-md font-body-bold text-body text-ink">
+        {item.type === "DAY_OFF"
+          ? `${clientName}'s session falls on your day off`
+          : `${clientName}'s session is outside your hours`}
+      </Text>
+      <Text className="mt-xs font-body text-body text-ink-soft">{when}.</Text>
+      <View className="mt-lg flex-row flex-wrap gap-sm">
+        <Button
+          label="Move this session"
+          variant="dark"
+          onPress={() => router.push({ pathname: "/book", params: { moveId: item.sessionId, clientId: item.clientId } })}
+        />
+        <Button label="Keep it" variant="quiet" onPress={onKeep} />
+      </View>
+    </View>
+  );
+}
+
+/** Something the phone noticed: payment, trial, or a day busier than the limit */
+function PhoneNeedsYou({ notification, action }: { notification: AppNotification; action: { label: string; onPress: () => void } }) {
+  const Icon = PHONE_ICONS[notification.kind];
+  return (
+    <View className="rounded-card border border-ink-line bg-white p-lg">
+      <View className="flex-row items-start gap-md">
+        <Icon color={colors.ink} size={20} strokeWidth={2} />
+        <View className="flex-1">
+          <Text accessibilityRole="header" className="font-body-bold text-body text-ink">
+            {notification.title}
+          </Text>
+          <Text className="mt-xs font-body text-body text-ink-soft">{notification.body}</Text>
+        </View>
+      </View>
+      <View className="ml-xxxl mt-md">
+        <Button label={action.label} variant="quiet" onPress={action.onPress} />
+      </View>
+    </View>
+  );
+}
+
+/** Screen: the Insights tab. Totals and a summary for this week or month, what needs you, and what's happened. */
+export default function InsightsScreen() {
+  const insets = useSafeAreaInsets();
+  const tabBarInset = useTabBarInset();
+  const showToast = useToast();
+  const { clientById } = useClients();
+  const { manage } = useSubscription();
+  const { setViewDate } = useViewDate();
+  const {
+    period,
+    setPeriod,
+    label,
+    status,
+    data,
+    problem,
+    summaryPending,
+    summaryGaveUp,
+    needsYou,
+    dismiss,
+    markSeen,
+    reload,
+  } = useInsights();
+  const [refreshing, setRefreshing] = useState(false);
+
+  // Opening the tab: fresh numbers, and the phone's items count as seen. Through refs, so this runs on
+  // opening only, not again when the period changes (the provider loads that itself)
+  const onOpen = useRef({ reload, markSeen });
+  useEffect(() => {
+    onOpen.current = { reload, markSeen };
+  });
+  useFocusEffect(
+    useCallback(() => {
+      void onOpen.current.reload();
+      onOpen.current.markSeen();
+    }, []),
+  );
+
+  const onRefresh = async () => {
+    setRefreshing(true);
+    try {
+      await reload();
+    } finally {
+      setRefreshing(false);
+    }
+  };
+
+  // Names come from the client list on this phone; the server only ever sends ids
+  const nameOf = (clientId: string) => clientById(clientId)?.name ?? "A client";
+  const firstNameOf = (clientId: string) => clientById(clientId)?.firstName ?? "a client";
+
+  const keep = (id: string) =>
+    dismiss(id).catch((e: unknown) =>
+      showToast({ message: e instanceof ApiError ? e.message : "That didn't save. Please try again." }),
+    );
+
+  const phoneAction = (n: AppNotification) =>
+    n.kind === "over-limit" && n.date
+      ? {
+          label: "See the day",
+          onPress: () => {
+            setViewDate(n.date!);
+            router.navigate("/");
+          },
+        }
+      : {
+          label: n.kind === "payment" ? "Update payment" : "Manage subscription",
+          onPress: () => manage().catch(() => {}),
+        };
+
+  const recentLine = (r: ApiRecentItem) =>
+    r.type === "BOOKED_VIA_LINK"
+      ? `${nameOf(r.clientId)} booked through a link`
+      : r.type === "REMINDER_SENT"
+        ? `Reminder sent to ${firstNameOf(r.clientId)}`
+        : `${nameOf(r.clientId)}'s booking link ended without a booking`;
+
+  const quiet = data?.quiet;
+  const word = period === "week" ? "week" : "month";
+
+  const renderNeedsYou = (entry: NeedsYouEntry) =>
+    entry.source === "server" ? (
+      <SessionNeedsYou item={entry.item} clientName={nameOf(entry.item.clientId)} onKeep={() => keep(entry.item.id)} />
+    ) : (
+      <PhoneNeedsYou notification={entry.notification} action={phoneAction(entry.notification)} />
+    );
+
+  return (
+    <ScrollView
+      className="flex-1 bg-paper"
+      refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor={colors.ink} />}
+      contentContainerStyle={{ paddingTop: insets.top + space.lg, paddingBottom: tabBarInset, paddingHorizontal: space.xl }}
+    >
+      <Text className="font-body text-caption uppercase tracking-wider text-ink-faint">{label}</Text>
+      <Text accessibilityRole="header" className="mt-xs font-display text-heading text-ink">
+        {quiet ? (
+          <>
+            A <Emphasis>quiet</Emphasis> {word}.
+          </>
+        ) : (
+          <>
+            Your <Emphasis>{word}</Emphasis>.
+          </>
+        )}
+      </Text>
+
+      <View className="mt-lg">
+        <SegmentedControl options={PERIODS} value={period} onChange={setPeriod} />
+      </View>
+
+      <View className="mt-xl">
+        {status === "failed" ? (
+          <View className="rounded-card border border-ink-line bg-white p-lg">
+            <Text className="font-body text-body text-ink-soft">{problem}</Text>
+            <View className="mt-md">
+              <Button label="Try again" variant="quiet" onPress={() => void reload()} />
+            </View>
+          </View>
+        ) : (
+          <SummaryCard data={data} pending={summaryPending} gaveUp={summaryGaveUp} />
+        )}
+      </View>
+
+      <View className="mt-xxxl flex-row items-center gap-sm">
+        <Text accessibilityRole="header" className="font-body-bold text-body text-ink">
+          Needs you
+        </Text>
+        {needsYou.length > 0 && (
+          <View className="rounded-pill bg-yellow px-sm">
+            <Text className="font-body-bold text-caption text-ink">{needsYou.length}</Text>
+          </View>
+        )}
+      </View>
+      {needsYou.length === 0 ? (
+        <View className="mt-md flex-row items-center gap-md rounded-card border border-ink-line p-lg">
+          <View className="h-8 w-8 items-center justify-center rounded-pill bg-mint">
+            <Check color={colors.ink} size={16} strokeWidth={2.5} />
+          </View>
+          <Text className="flex-1 font-body text-body text-ink">{"Nothing needs you. You're all caught up."}</Text>
+        </View>
+      ) : (
+        <View className="mt-md gap-md">
+          {needsYou.map((entry, i) => (
+            <Animated.View key={entry.key} entering={staggeredEntering(i)}>
+              {renderNeedsYou(entry)}
+            </Animated.View>
+          ))}
+        </View>
+      )}
+
+      <Text accessibilityRole="header" className="mt-xxxl font-body-bold text-body text-ink">
+        Recently
+      </Text>
+      {data && data.recent.length === 0 ? (
+        <Text className="mt-md font-body text-body text-ink-muted">
+          Nothing yet. Bookings through links and reminders show up here.
+        </Text>
+      ) : (
+        <View className="mt-sm">
+          {(data?.recent ?? []).slice(0, RECENT_LIMIT).map((r, i, list) => {
+            const Icon = RECENT_ICONS[r.type];
+            return (
+              <View
+                key={`${r.type}:${r.at}:${r.sessionId ?? r.bookingLinkId ?? i}`}
+                className={`flex-row gap-md py-md ${i < list.length - 1 ? "border-b border-ink-line" : ""}`}
+              >
+                <View className="h-8 w-8 items-center justify-center rounded-pill bg-ink-wash">
+                  <Icon color={colors.ink} size={16} strokeWidth={2} />
+                </View>
+                <View className="flex-1">
+                  <Text className="font-body text-body text-ink">{recentLine(r)}</Text>
+                  <Text className="font-body text-caption text-ink-muted">{whenWords(r.at)}</Text>
+                </View>
+              </View>
+            );
+          })}
+        </View>
+      )}
+    </ScrollView>
+  );
+}
