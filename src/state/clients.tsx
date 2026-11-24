@@ -13,7 +13,7 @@ import { ApiError, useApi } from "@/api/client";
 import {
   createClient,
   deleteClient,
-  getClients,
+  getClientsWithNextSession,
   updateClient,
   type NewClient,
 } from "@/api/clients";
@@ -72,7 +72,8 @@ export function ClientsProvider({ children }: { children: ReactNode }) {
   const load = useCallback(
     (owner: string) => {
       return accountReady(api, owner)
-        .then(() => getClients(api))
+        // With each client's next session, for bookings further ahead than the diary has loaded
+        .then(() => getClientsWithNextSession(api))
         .then((records) =>
           setList({
             owner,
@@ -120,7 +121,8 @@ export function ClientsProvider({ children }: { children: ReactNode }) {
   const editClient = useCallback(
     async (id: string, change: Partial<NewClient>) => {
       const updated = clientFromApi(await updateClient(api, id, change));
-      setClients((current) => current.map((c) => (c.id === id ? updated : c)));
+      // The reply has no next session, so keep the one already known
+      setClients((current) => current.map((c) => (c.id === id ? { ...updated, serverNext: c.serverNext } : c)));
       return updated;
     },
     [api, setClients],

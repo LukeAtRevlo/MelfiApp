@@ -1,11 +1,16 @@
 import { router, useLocalSearchParams } from "expo-router";
 import { Send } from "lucide-react-native";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { ScrollView, Share, Text, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { ApiError, useApi } from "@/api/client";
-import { createBookingLink } from "@/api/bookingLinks";
+import {
+  createBookingLink,
+  previewBookingLink,
+  type ApiBookingLinkPreview,
+  type NewBookingLink,
+} from "@/api/bookingLinks";
 import { AddPlaceNotice } from "@/components/AddPlaceNotice";
 import { Button } from "@/components/Button";
 import { ChoiceChips, toggleChoice } from "@/components/ChoiceChips";
@@ -32,6 +37,24 @@ const DAYS_OPTIONS: { value: DaysChoice; label: string }[] = [
 const startsAt = (time: FreeTime) => fromDateKey(time.date).getTime() + time.minutes * 60_000;
 
 const plural = (count: number, word: string) => `${count} ${word}${count === 1 ? "" : "s"}`;
+
+/** "17 November", from a date key */
+const dayMonth = (key: string) => fromDateKey(key).toLocaleDateString("en-GB", { day: "numeric", month: "long" });
+
+/** "17 to 30 November" (or "28 November to 11 December") */
+const dateRange = (from: string, to: string) =>
+  from === to
+    ? dayMonth(from)
+    : fromDateKey(from).getMonth() === fromDateKey(to).getMonth()
+      ? `${fromDateKey(from).getDate()} to ${dayMonth(to)}`
+      : `${dayMonth(from)} to ${dayMonth(to)}`;
+
+/** "Monday 1 December", for when the link stops working */
+const longDay = (iso: string) =>
+  new Date(iso).toLocaleDateString("en-GB", { weekday: "long", day: "numeric", month: "long" });
+
+/** How long to wait after the last change before asking the server, so tapping through chips stays calm */
+const PREVIEW_DELAY_MS = 300;
 
 /**
  * Screen: send a client a single-use link to book one of the times on offer.
@@ -90,24 +113,65 @@ export default function BookingLinkScreen() {
   const freeDays = freeByDate.filter((n) => n > 0).length;
 
   const firstName = client?.name.split(" ")[0];
+
+  // What the link would offer, exactly as the booking page will work it out (minimum notice included)
+  const request: NewBookingLink | undefined =
+    client && type && placeIds.length > 0
+      ? {
+          clientId: client.id,
+          sessionTypeId: type.id,
+          // Empty means any place, so places added later are offered too
+          locationIds: placeIds.length === schedule.places.length ? [] : placeIds,
+          fromDate,
+          toDate,
+        }
+      : undefined;
+  const requestKey = request ? JSON.stringify(request) : undefined;
+  const [preview, setPreview] = useState<{ key: string; result?: ApiBookingLinkPreview }>();
+  useEffect(() => {
+    if (!requestKey) return;
+    let cancelled = false;
+    const timer = setTimeout(() => {
+      previewBookingLink(api, JSON.parse(requestKey) as NewBookingLink)
+        .then((result) => !cancelled && setPreview({ key: requestKey, result }))
+        // Couldn't ask: the count worked out on the phone stands in
+        .catch(() => !cancelled && setPreview({ key: requestKey }));
+    }, PREVIEW_DELAY_MS);
+    return () => {
+      cancelled = true;
+      clearTimeout(timer);
+    };
+  }, [api, requestKey]);
+  // Only the answer for what's chosen now; an older one is never shown
+  const previewed = preview?.key === requestKey ? preview?.result : undefined;
+  const previewPending = !!requestKey && preview?.key !== requestKey;
+
+  const offered = previewed ? previewed.freeTimeCount : freeTimes;
   // Free times come from the real hours, so nothing is offered until they've loaded
-  const canShare = loaded && sessionsReady && !!client && !!type && placeIds.length > 0 && freeTimes > 0;
+  const canShare = loaded && sessionsReady && !previewPending && !!request && offered > 0;
+
+  const summary =
+    free.status === "failed" && !previewed
+      ? (free.problem ?? "We couldn't check your free times. Please try again.")
+      : !sessionsReady || previewPending
+        ? "Checking your free times…"
+        : previewed
+          ? previewed.freeTimeCount > 0
+            ? `${firstName} can choose from ${plural(previewed.freeTimeCount, "free time")}, ${dateRange(previewed.fromDate, previewed.toDate)}. ` +
+              `The link works once, until ${longDay(previewed.expiresAt)}.`
+            : "There's no free time on those days yet. Could you offer more days, or open more hours in Schedule?"
+          : freeTimes > 0
+            ? `${firstName ?? "Your client"} will see ${plural(freeTimes, "free time")} across ${plural(freeDays, "day")}, and can pick one.`
+            : "There's no free time on those days yet. Could you offer more days, or open more hours in Schedule?";
 
   const share = async () => {
-    if (!client || !type) return;
+    if (!request) return;
     setShareProblem(undefined);
 
     // The backend issues the link (an unguessable token on melfi.care) and keeps it
     let url: string;
     try {
-      const created = await createBookingLink(api, {
-        clientId: client.id,
-        sessionTypeId: type.id,
-        // Empty means any place, so places added later are offered too
-        locationIds: placeIds.length === schedule.places.length ? [] : placeIds,
-        fromDate,
-        toDate,
-      });
+      const created = await createBookingLink(api, request);
       url = created.url;
     } catch (e) {
       setShareProblem(e instanceof ApiError ? e.message : "We couldn't create the link. Please try again.");
@@ -166,13 +230,7 @@ export default function BookingLinkScreen() {
         <View className="mt-xxl px-xl">
           <ScheduleGate>
             <Text accessibilityLiveRegion="polite" className="font-body text-body text-ink-soft">
-              {free.status === "failed"
-                ? (free.problem ?? "We couldn't check your free times. Please try again.")
-                : !sessionsReady
-                ? "Checking your free times…"
-                : freeTimes > 0
-                ? `${firstName ?? "Your client"} will see ${plural(freeTimes, "free time")} across ${plural(freeDays, "day")}, and can pick one.`
-                : "There's no free time on those days yet. Could you offer more days, or open more hours in Schedule?"}
+              {summary}
             </Text>
           </ScheduleGate>
         </View>

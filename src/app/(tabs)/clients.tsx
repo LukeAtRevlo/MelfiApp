@@ -11,15 +11,14 @@ import { useTabBarInset } from "@/components/FloatingTabBar";
 import { IconButton } from "@/components/IconButton";
 import { ListRow } from "@/components/ListRow";
 import { SearchField } from "@/components/SearchField";
-import { nextSessionFor, type Client } from "@/data/clients";
-import { type Session } from "@/data/sessions";
+import { nextSessionFor, weekLoadedFor, type Client, type NextSessionTime } from "@/data/clients";
 import { describeDay } from "@/lib/dates";
 import { useClients } from "@/state/clients";
 import { usePullToRefresh } from "@/state/refresh";
 import { useSessions } from "@/state/sessions";
 import { colors, space } from "@/theme";
 
-type ClientWithNext = { client: Client; next?: Session };
+type ClientWithNext = { client: Client; next?: NextSessionTime };
 
 function ClientGroup({ title, items }: { title: string; items: ClientWithNext[] }) {
   if (items.length === 0) return null;
@@ -54,12 +53,13 @@ export default function ClientsScreen() {
   const [query, setQuery] = useState("");
   const { clients, loaded, problem, reload } = useClients();
 
-  // Every loaded session still to come (up to eight weeks ahead), not just this week's
-  const { upcomingSessions: sessions } = useSessions();
-  const withNext = useMemo(
-    () => clients.map((client) => ({ client, next: nextSessionFor(client, sessions) })),
-    [clients, sessions],
-  );
+  // Every loaded session still to come (up to eight weeks ahead), plus the server's next session for
+  // anyone booked further ahead than that
+  const { upcomingSessions: sessions, weekStatus } = useSessions();
+  const withNext = useMemo(() => {
+    const isLoaded = weekLoadedFor(weekStatus);
+    return clients.map((client) => ({ client, next: nextSessionFor(client, sessions, isLoaded) }));
+  }, [clients, sessions, weekStatus]);
 
   const search = query.trim().toLowerCase();
   const matches = withNext.filter(({ client }) => client.name.toLowerCase().includes(search));

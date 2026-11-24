@@ -20,6 +20,21 @@ const hasStarted = (session: Session, now = new Date()) => {
   return session.date < today || (session.date === today && minutesSinceMidnight(session.startsAt) <= nowMinutes);
 };
 
+/** "Monday at 9:00", in the phone's time */
+const dayAndTime = (iso: string) => {
+  const at = new Date(iso);
+  const day = at.toLocaleDateString("en-GB", { weekday: "long" });
+  return `${day} at ${formatTime(at.getHours() * 60 + at.getMinutes())}`;
+};
+
+/** "Reminder goes to Alex on Monday at 9:00", "Reminder sent to Alex on Sunday at 9:00", or nothing */
+const reminderLine = (session: Session) => {
+  const firstName = session.clientName.split(" ")[0] || "your client";
+  if (session.reminderSentAt) return `Reminder sent to ${firstName} on ${dayAndTime(session.reminderSentAt)}`;
+  if (session.reminderDueAt) return `Reminder goes to ${firstName} on ${dayAndTime(session.reminderDueAt)}`;
+  return undefined;
+};
+
 /**
  * Sheet: one session. Move it, cancel it, or mark that the client didn't attend, each with a way back.
  * Cancelled sessions keep their history on the server; they just leave the diary.
@@ -48,6 +63,7 @@ export default function SessionSheet() {
   const LocationIcon = session.location.kind === "remote" ? Video : MapPin;
   const isNoShow = session.status === "no-show";
   const started = hasStarted(session);
+  const reminder = reminderLine(session);
 
   /** Change the status, close, and offer the way back */
   const change = async (status: ApiSessionStatus, message: string, undoTo: ApiSessionStatus) => {
@@ -123,6 +139,7 @@ export default function SessionSheet() {
         </View>
         {isNoShow && <Text className="mt-sm font-body-bold text-caption text-ink-soft">Did not attend</Text>}
       </View>
+      {reminder && <Text className="mt-sm font-body text-caption text-ink-muted">{reminder}.</Text>}
 
       {problem && (
         <Text accessibilityLiveRegion="polite" className="mt-lg font-body-bold text-caption text-ink">

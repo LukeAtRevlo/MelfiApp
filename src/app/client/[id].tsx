@@ -8,7 +8,7 @@ import { Button } from "@/components/Button";
 import { ListRow } from "@/components/ListRow";
 import { SheetScreen } from "@/components/SheetScreen";
 import { ApiError } from "@/api/client";
-import { nextSessionFor } from "@/data/clients";
+import { nextSessionFor, weekLoadedFor } from "@/data/clients";
 import { describeLocation } from "@/data/sessions";
 import { describeDay } from "@/lib/dates";
 import { useClients } from "@/state/clients";
@@ -21,8 +21,9 @@ export default function ClientSheet() {
   const { clientById, eraseClient } = useClients();
   const client = clientById(id);
   const [problem, setProblem] = useState<string>();
-  // Every loaded session still to come (up to eight weeks ahead), not just this week's
-  const { upcomingSessions: sessions } = useSessions();
+  // Every loaded session still to come (up to eight weeks ahead), plus the server's next session if
+  // they're booked further ahead than that
+  const { upcomingSessions: sessions, weekStatus } = useSessions();
 
   if (!client) {
     return (
@@ -32,7 +33,11 @@ export default function ClientSheet() {
     );
   }
 
-  const next = nextSessionFor(client, sessions);
+  const next = nextSessionFor(client, sessions, weekLoadedFor(weekStatus));
+  // The place is known when it's in the diary; one further ahead (from the server) shows just the time
+  const nextInDiary = next && sessions.find(
+    (s) => s.clientId === client.id && s.date === next.date && s.startsAt === next.startsAt,
+  );
 
   // Permanent (UK GDPR erasure), so always asked first
   const confirmErase = () =>
@@ -53,7 +58,7 @@ export default function ClientSheet() {
         },
       ],
     );
-  const LocationIcon = next?.location.kind === "remote" ? Video : MapPin;
+  const LocationIcon = nextInDiary?.location.kind === "remote" ? Video : MapPin;
 
   return (
     <SheetScreen
@@ -85,10 +90,12 @@ export default function ClientSheet() {
             <Text className="mt-xs font-display text-lead text-ink">
               {describeDay(next.date)}, {next.startsAt}
             </Text>
-            <View className="mt-xs flex-row items-center gap-xs">
-              <LocationIcon color={colors.inkMuted} size={14} strokeWidth={2} />
-              <Text className="font-body text-caption text-ink-muted">{describeLocation(next.location)}</Text>
-            </View>
+            {nextInDiary && (
+              <View className="mt-xs flex-row items-center gap-xs">
+                <LocationIcon color={colors.inkMuted} size={14} strokeWidth={2} />
+                <Text className="font-body text-caption text-ink-muted">{describeLocation(nextInDiary.location)}</Text>
+              </View>
+            )}
           </>
         ) : (
           <Text className="mt-xs font-body text-body text-ink-muted">Nothing booked yet.</Text>

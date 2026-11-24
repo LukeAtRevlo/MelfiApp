@@ -48,7 +48,7 @@ function describeSubscription(source?: SubscriptionSource, details?: Subscriptio
 
 export default function SettingsScreen() {
   const { connections } = useCalendars();
-  const { displayName, showInsights, updateProfile } = useProfile();
+  const { displayName, showInsights, emailOnBooking, updateProfile } = useProfile();
   const { signOut } = useClerk();
   const api = useApi();
 
@@ -120,6 +120,17 @@ export default function SettingsScreen() {
           caption="Gentle look-aheads on Today, written from your schedule totals only. Client details are never used."
           value={showInsights}
           onChange={(value) => updateProfile({ showInsights: value })}
+          last
+        />
+      </View>
+
+      <Text className="mb-md mt-xxl font-body text-caption uppercase tracking-wider text-ink-faint">Emails</Text>
+      <View className="overflow-hidden rounded-card border border-ink-line bg-white">
+        <ToggleRow
+          title="Email me when a client books"
+          caption="When a client books through a link. Their name stays out of the subject, so it won't show on your lock screen."
+          value={emailOnBooking}
+          onChange={(value) => updateProfile({ emailOnBooking: value })}
           last
         />
       </View>

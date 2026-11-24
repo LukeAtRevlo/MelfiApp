@@ -20,9 +20,11 @@ export type Profile = {
   onboarded: boolean;
   /** Show the weekly insight card on Today */
   showInsights: boolean;
+  /** "Email me when a client books" (on by default). Copies saved before this existed don't have it */
+  emailOnBooking: boolean;
 };
 
-const emptyProfile: Profile = { displayName: "", onboarded: false, showInsights: true };
+const emptyProfile: Profile = { displayName: "", onboarded: false, showInsights: true, emailOnBooking: true };
 
 /**
  * The backend's copy wins. It looks the sign-in method up from Clerk; if it hasn't one yet,
@@ -33,6 +35,7 @@ const fromMe = (me: Me, current: Profile): Profile => ({
   signInMethod: me.signInMethod ?? current.signInMethod,
   onboarded: me.onboarded,
   showInsights: me.showInsights,
+  emailOnBooking: me.emailOnBooking,
 });
 
 type ProfileContextValue = Profile & {
@@ -83,6 +86,8 @@ export function ProfileProvider({ children }: { children: ReactNode }) {
   const value = useMemo<ProfileContextValue>(
     () => ({
       ...profile,
+      // A copy saved on the phone before this setting existed: it's on, like the backend's default
+      emailOnBooking: profile.emailOnBooking ?? true,
       ready,
       accountName: account.owner === userId ? account.name : "",
       updateProfile: (change) => {

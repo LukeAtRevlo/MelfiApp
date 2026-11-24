@@ -25,6 +25,10 @@ export type Session = {
   placeId: string;
   /** The kind of session it was booked as, if any */
   sessionTypeId?: string;
+  /** When the client's reminder email went out (UTC), if it has */
+  reminderSentAt?: string;
+  /** When it will go out (UTC), if one will: 9am the day before, the therapist's time */
+  reminderDueAt?: string;
 };
 
 /** Completed once it has ended, otherwise upcoming. */

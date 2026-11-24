@@ -43,6 +43,8 @@ export function sessionFromApi(
     durationMinutes,
     placeId: session.locationId,
     sessionTypeId: session.sessionTypeId ?? undefined,
+    reminderSentAt: session.reminderSentAt ?? undefined,
+    reminderDueAt: session.reminderDueAt ?? undefined,
     location: locationOf(place),
     status:
       session.status === "NO_SHOW"
