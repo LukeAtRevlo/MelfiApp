@@ -15,6 +15,19 @@ export type MeAccess = {
   expiresAt: string | null;
 };
 
+/** The backend's profession codes (ONB-11). The app shows its own label for each */
+export type Profession =
+  | "COUNSELLOR"
+  | "PSYCHOTHERAPIST"
+  | "PSYCHOTHERAPEUTIC_COUNSELLOR"
+  | "CBT_THERAPIST"
+  | "CLINICAL_PSYCHOLOGIST"
+  | "COUNSELLING_PSYCHOLOGIST"
+  | "COUPLES_THERAPIST"
+  | "CHILD_ADOLESCENT_THERAPIST"
+  | "HYPNOTHERAPIST"
+  | "OTHER";
+
 export type Me = {
   /** melfi's own id for this account (a UUID, not Clerk's id) */
   id: string;
@@ -26,13 +39,30 @@ export type Me = {
   displayName: string | null;
   onboarded: boolean;
   showInsights: boolean;
+  /** "Email me when a client books". On by default */
+  emailOnBooking: boolean;
+  /** null until chosen in onboarding */
+  profession: Profession | null;
+  /** Their own words when profession is "OTHER"; null otherwise */
+  professionOther: string | null;
   signInMethod: SignInMethod | null;
   access: MeAccess;
 };
 
-/** The fields the app can change; send only the ones that changed. signInMethod is read-only. */
+/**
+ * The fields the app can change; send only the ones that changed. signInMethod is read-only.
+ * professionOther is required with "OTHER" and not allowed with anything else.
+ */
 export type MeUpdate = Partial<
-  Pick<Me, "displayName" | "onboarded" | "showInsights">
+  Pick<
+    Me,
+    | "displayName"
+    | "onboarded"
+    | "showInsights"
+    | "emailOnBooking"
+    | "profession"
+    | "professionOther"
+  >
 >;
 
 export const getMe = (api: ApiClient) => api.get<Me>("/me");

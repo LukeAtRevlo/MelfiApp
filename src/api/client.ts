@@ -61,7 +61,19 @@ export function onPaymentRequired(listener: PaymentRequiredListener) {
   };
 }
 
-const friendlyMessage = (status: number) => {
+/**
+ * The backend's error codes that get their own wording. Decide from `code`, not the backend's `message`
+ * (its wording may change). Unknown codes fall back to the message for their status.
+ */
+const messageForCode: Record<string, string> = {
+  SLOT_TAKEN: "That time's just gone. Please pick another.",
+  ARCHIVED: "That's been removed, so it can't be changed.",
+  SCHEDULE_REQUIRED: "Save your usual week first, then you can change a single day.",
+  RATE_LIMITED: "That's a lot in a short time. Please wait a minute and try again.",
+};
+
+const friendlyMessage = (status: number, code?: string) => {
+  if (code && messageForCode[code]) return messageForCode[code];
   if (status === 0)
     return "We couldn't reach melfi. Check your connection and try again.";
   if (status === 401 || status === 403)
@@ -126,10 +138,11 @@ async function request<T>(
       data && typeof data === "object" && name in data
         ? String((data as Record<string, unknown>)[name])
         : undefined;
+    const code = field("code");
     const error = new ApiError(
       response.status,
-      friendlyMessage(response.status),
-      field("code"),
+      friendlyMessage(response.status, code),
+      code,
       field("message"),
     );
     if (__DEV__ && !expected.includes(response.status))

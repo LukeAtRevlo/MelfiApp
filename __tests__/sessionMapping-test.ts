@@ -13,6 +13,8 @@ const session = (start: string, end: string, status: ApiSession["status"] = "BOO
   startDateTime: start,
   endDateTime: end,
   status,
+  reminderSentAt: null,
+  reminderDueAt: null,
 });
 
 describe("session times", () => {

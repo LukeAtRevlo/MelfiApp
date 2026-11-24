@@ -15,6 +15,13 @@ export type ApiSession = {
   startDateTime: string;
   endDateTime: string;
   status: ApiSessionStatus;
+  /** Read-only. When the client's reminder went out (UTC), or null if it hasn't. Moving the session clears it */
+  reminderSentAt: string | null;
+  /**
+   * Read-only. When the reminder will go out (UTC, 9am the day before in the therapist's time zone),
+   * or null if none will: already sent, not BOOKED, booked after that 9am, or the day before has passed
+   */
+  reminderDueAt: string | null;
 };
 
 export type NewSession = {

@@ -41,6 +41,21 @@ export type NewBookingLink = {
 export const createBookingLink = (api: ApiClient, link: NewBookingLink) =>
   api.post<ApiBookingLink>("/booking-links", link);
 
+/** What a link would offer if it were created now. A snapshot: later bookings may leave fewer times */
+export type ApiBookingLinkPreview = {
+  /** Free times the client could choose from, by the booking page's own rules (minimum notice included) */
+  freeTimeCount: number;
+  /** The dates it would offer, with the defaults filled in */
+  fromDate: string;
+  toDate: string;
+  /** UTC */
+  expiresAt: string;
+};
+
+/** Same body and errors as createBookingLink, but nothing is saved. Needs paid access (402) */
+export const previewBookingLink = (api: ApiClient, link: NewBookingLink) =>
+  api.post<ApiBookingLinkPreview>("/booking-links/preview", link);
+
 /** A client's links, newest first */
 export const getBookingLinks = (api: ApiClient, clientId: string) =>
   api.get<ApiBookingLink[]>(`/booking-links?clientId=${encodeURIComponent(clientId)}`);

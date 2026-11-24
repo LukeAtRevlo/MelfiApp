@@ -12,10 +12,30 @@ export type ApiClientRecord = {
   phone: string | null;
 };
 
+/** A client's next session: their earliest BOOKED session that hasn't started yet. Times are UTC */
+export type ApiNextSession = {
+  id: string;
+  startDateTime: string;
+  endDateTime: string;
+  sessionTypeId: string | null;
+  locationId: string;
+};
+
+/** A client fetched with ?include=nextSession; nextSession is null when nothing is booked */
+export type ApiClientWithNext = ApiClientRecord & { nextSession: ApiNextSession | null };
+
 export type NewClient = { firstName: string; lastName: string; email: string; phone?: string };
 
 /** Sorted by surname, then first name */
 export const getClients = (api: ApiClient) => api.get<ApiClientRecord[]>("/clients");
+
+/** The same list, each with their next session, for "Coming up" and "No session booked" */
+export const getClientsWithNextSession = (api: ApiClient) =>
+  api.get<ApiClientWithNext[]>("/clients?include=nextSession");
+
+/** One client with their next session, for "Next session" on the client's page */
+export const getClientWithNextSession = (api: ApiClient, id: string) =>
+  api.get<ApiClientWithNext>(`/clients/${id}?include=nextSession`);
 
 export const createClient = (api: ApiClient, client: NewClient) => api.post<ApiClientRecord>("/clients", client);
 
