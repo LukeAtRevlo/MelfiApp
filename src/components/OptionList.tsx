@@ -5,7 +5,8 @@ import { colors } from "@/theme";
 
 type OptionListProps<T extends string | number> = {
   options: readonly T[];
-  value: T;
+  /** The chosen option; undefined while nothing has been chosen yet */
+  value: T | undefined;
   onChange: (value: T) => void;
   /** The words shown for each option */
   describe: (option: T) => string;

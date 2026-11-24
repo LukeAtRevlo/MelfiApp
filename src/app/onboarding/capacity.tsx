@@ -14,7 +14,7 @@ export default function Capacity() {
 
   return (
     <OnboardingScreen
-      step={4}
+      step={5}
       title={
         <>
           Protect your <Emphasis>capacity</Emphasis>.

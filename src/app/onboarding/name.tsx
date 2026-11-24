@@ -26,7 +26,7 @@ export default function DisplayName() {
 
   const next = () => {
     updateProfile({ displayName: name });
-    router.push("/onboarding/places");
+    router.push("/onboarding/profession");
   };
 
   return (

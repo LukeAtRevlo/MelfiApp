@@ -9,7 +9,7 @@ import { colors, motion, space } from "@/theme";
 import { CALENDAR_SYNC_ENABLED } from "@/lib/features";
 
 /** Steps with a progress bar: account, name, hours, capacity, calendar */
-const ONBOARDING_STEPS = CALENDAR_SYNC_ENABLED ? 5 : 4;
+const ONBOARDING_STEPS = CALENDAR_SYNC_ENABLED ? 6 : 5;
 
 type OnboardingScreenProps = {
   /** 1-based step for the progress bar; omit on the welcome and done screens */

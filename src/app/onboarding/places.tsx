@@ -48,7 +48,7 @@ export default function Places() {
 
   return (
     <OnboardingScreen
-      step={2}
+      step={3}
       title={
         <>
           Where do you see <Emphasis>clients</Emphasis>?

@@ -22,7 +22,7 @@ export default function Calendar() {
 
   return (
     <OnboardingScreen
-      step={5}
+      step={6}
       title={
         <>
           Bring in your <Emphasis>calendar</Emphasis>.
