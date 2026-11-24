@@ -2,7 +2,7 @@ import { useAuth } from "@clerk/expo";
 import { createContext, useContext, useEffect, useMemo, useState, type ReactNode } from "react";
 
 import { useApi } from "@/api/client";
-import { accountReady, updateMe, type Me, type MeUpdate } from "@/api/me";
+import { accountReady, updateMe, type Me, type MeUpdate, type Profession } from "@/api/me";
 import { usePersistedState } from "@/lib/storage";
 
 /** How the therapist created their account; a Google or Microsoft account can also bring its calendar */
@@ -22,6 +22,10 @@ export type Profile = {
   showInsights: boolean;
   /** "Email me when a client books" (on by default). Copies saved before this existed don't have it */
   emailOnBooking: boolean;
+  /** What best describes them (ONB-11); not chosen yet if missing */
+  profession?: Profession;
+  /** Their own words when profession is "OTHER" */
+  professionOther?: string;
 };
 
 const emptyProfile: Profile = { displayName: "", onboarded: false, showInsights: true, emailOnBooking: true };
@@ -36,6 +40,8 @@ const fromMe = (me: Me, current: Profile): Profile => ({
   onboarded: me.onboarded,
   showInsights: me.showInsights,
   emailOnBooking: me.emailOnBooking,
+  profession: me.profession ?? undefined,
+  professionOther: me.professionOther ?? undefined,
 });
 
 type ProfileContextValue = Profile & {
@@ -43,6 +49,8 @@ type ProfileContextValue = Profile & {
   /** Their name on the account (first and last, from Clerk via GET /me), to suggest a display name. Not saved */
   accountName: string;
   updateProfile: (change: Partial<Profile>) => void;
+  /** Saves a profession; professionOther goes only with "OTHER", as the backend requires */
+  setProfession: (profession: Profession, other?: string) => void;
 };
 
 const ProfileContext = createContext<ProfileContextValue | null>(null);
@@ -98,6 +106,16 @@ export function ProfileProvider({ children }: { children: ReactNode }) {
         const { signInMethod: _local, ...update }: Partial<Profile> = change;
         if (Object.keys(update).length === 0) return;
         updateMe(api, update satisfies MeUpdate).catch(() => {
+          // TODO: retry when back online. The device keeps the change meanwhile.
+        });
+      },
+      setProfession: (profession, other) => {
+        const professionOther = profession === "OTHER" ? other?.trim() : undefined;
+        setProfile((p) => ({ ...p, profession, professionOther }));
+        if (!isSignedIn) return;
+        // The backend turns down professionOther with anything but "OTHER", so it's only sent then
+        const update: MeUpdate = profession === "OTHER" ? { profession, professionOther } : { profession };
+        updateMe(api, update).catch(() => {
           // TODO: retry when back online. The device keeps the change meanwhile.
         });
       },

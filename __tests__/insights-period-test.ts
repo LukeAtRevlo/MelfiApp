@@ -1,5 +1,5 @@
 import type { ApiNeedsYouItem } from "@/api/insights";
-import { hoursNumber, mergeNeedsYou, periodRange } from "@/lib/insightsView";
+import { describeNeedsYou, hoursNumber, mergeNeedsYou, periodRange } from "@/lib/insightsView";
 import type { AppNotification } from "@/state/notifications";
 
 // Runs in Europe/London (see jest.global-setup.js)
@@ -47,6 +47,17 @@ describe("needs you", () => {
   it("leaves out items already dismissed", () => {
     const merged = mergeNeedsYou([item("a", "2026-12-01T10:00:00Z")], [], new Set(["a"]));
     expect(merged).toEqual([]);
+  });
+
+  it("sums them up for Today without client names, each kind once", () => {
+    const two = mergeNeedsYou([item("a", "2026-12-01T10:00:00Z"), item("b", "2026-12-02T10:00:00Z")], [notification]);
+    expect(describeNeedsYou(two)).toBe("A session on your day off and a payment problem");
+
+    const trial: AppNotification = { id: "trial", kind: "trial", title: "Trial", body: "" };
+    const busy: AppNotification = { id: "busy", kind: "over-limit", title: "Busy", body: "" };
+    const four = mergeNeedsYou([item("a", "2026-12-01T10:00:00Z")], [notification, trial, busy]);
+    expect(describeNeedsYou(four)).toBe("A session on your day off, a payment problem and 2 more");
+    expect(describeNeedsYou([])).toBe("");
   });
 });
 

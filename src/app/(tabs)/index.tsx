@@ -11,7 +11,7 @@ import { GettingStarted } from "@/components/GettingStarted";
 import { NextSessionCard } from "@/components/NextSessionCard";
 import { useTabBarInset } from "@/components/FloatingTabBar";
 import { IconButton } from "@/components/IconButton";
-import { InsightCard } from "@/components/InsightCard";
+import { NeedsYouCard } from "@/components/NeedsYouCard";
 import { ScheduleNotice } from "@/components/ScheduleNotice";
 import { SessionsGate } from "@/components/SessionsGate";
 import { TextLink } from "@/components/TextLink";
@@ -20,10 +20,9 @@ import { WeekStrip } from "@/components/WeekStrip";
 import { getExternalEventsForWeek } from "@/data/externalEvents";
 import { describeHours, hoursForDate, isChanged } from "@/data/schedule";
 import { countByDate, sortByStartTime } from "@/data/sessions";
-import { addDays, fromDateKey, minutesSinceMidnight, relativeDay, startOfWeek, toDateKey, weekDays } from "@/lib/dates";
-import { getWeekInsight } from "@/lib/insights";
+import { addDays, fromDateKey, relativeDay, startOfWeek, toDateKey, weekDays } from "@/lib/dates";
 import { useCalendars } from "@/state/calendars";
-import { useProfile } from "@/state/profile";
+import { useInsights } from "@/state/insights";
 import { usePullToRefresh } from "@/state/refresh";
 import { useSchedule } from "@/state/schedule";
 import { useSessions } from "@/state/sessions";
@@ -39,7 +38,7 @@ export default function TodayScreen() {
   const { schedule, loaded: scheduleLoaded } = useSchedule();
   const { dailyCapacity } = schedule;
   const { connections } = useCalendars();
-  const { showInsights } = useProfile();
+  const { needsYou } = useInsights();
   const now = new Date();
   const today = toDateKey(now);
   const { viewDate: selectedDate, setViewDate: setSelectedDate } = useViewDate();
@@ -51,7 +50,7 @@ export default function TodayScreen() {
   if (dateMove.date !== selectedDate) {
     setDateMove({ date: selectedDate, direction: directionBetween(dateMove.date, selectedDate) });
   }
-  const { sessionsForWeek, weekStatus, requestWeeks, upcomingSessions } = useSessions();
+  const { sessionsForWeek, requestWeeks, upcomingSessions } = useSessions();
   useEffect(() => {
     const day = fromDateKey(selectedDate);
     requestWeeks([addDays(day, -7), day, addDays(day, 7)]);
@@ -69,26 +68,7 @@ export default function TodayScreen() {
     connections.map((c) => c.provider),
   );
 
-  // Written from this week's sessions, so only once they've arrived. Only times and totals go in:
-  // nothing about who the sessions are with
-  const insightReady = weekStatus(now) === "loaded";
-  const insight = getWeekInsight({
-    now,
-    sessions: sessionsForWeek(now).map((s) => {
-      const start = minutesSinceMidnight(s.startsAt);
-      return { date: s.date, start, end: start + s.durationMinutes };
-    }),
-    pastWeeks: [1, 2, 3, 4].map((weeksAgo) => {
-      const week = addDays(now, -7 * weeksAgo);
-      return weekStatus(week) === "loaded" ? sessionsForWeek(week).length : undefined;
-    }),
-    capacity: dailyCapacity,
-    bufferMinutes: schedule.bufferMinutes,
-    workingDays: weekDays(now).filter((day) => hoursForDate(schedule, toDateKey(day)).length > 0).length,
-  });
-
   const weekLabel = isThisWeek ? "This week" : `${shortDate(days[0])} – ${shortDate(days[6])}`;
-  const insightAction = insight.action;
 
   const isToday = selectedDate === today;
   const sessions = sortByStartTime(
@@ -158,18 +138,10 @@ export default function TodayScreen() {
           onSelect={setSelectedDate}
         />
       </View>
-      {/* About this week, so only shown while it's on screen. Can be switched off in Settings → Insights */}
-      {showInsights && isThisWeek && insightReady && (
+      {/* APP-01: "2 things need you", opening Insights. Hidden when nothing does */}
+      {needsYou.length > 0 && (
         <View className="mt-xxl px-xl">
-          <InsightCard
-            label={insight.label}
-            message={insight.message}
-            highlight={insight.highlight}
-            actionLabel={insightAction?.label}
-            onAction={
-              insightAction && (() => setSelectedDate(insightAction.date))
-            }
-          />
+          <NeedsYouCard entries={needsYou} />
         </View>
       )}
 

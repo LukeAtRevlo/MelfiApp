@@ -65,5 +65,34 @@ export function mergeNeedsYou(
   return [...fromServer, ...fromPhone];
 }
 
+/** A few words for each kind of item, with no client names: Today is often glanced at in company */
+const shortWords = (entry: NeedsYouEntry): string => {
+  if (entry.source === "server") {
+    return entry.item.type === "DAY_OFF" ? "a session on your day off" : "a session outside your hours";
+  }
+  switch (entry.notification.kind) {
+    case "payment":
+      return "a payment problem";
+    case "trial":
+      return "your trial ends soon";
+    case "ending":
+      return "your subscription is ending";
+    case "over-limit":
+      return "a day over your limit";
+  }
+};
+
+/**
+ * For Today's "2 things need you" card: "A session on your day off and your trial ends soon".
+ * Kinds that repeat are said once; past two it ends "…, a payment problem and 2 more".
+ */
+export function describeNeedsYou(entries: readonly NeedsYouEntry[]) {
+  const words = [...new Set(entries.map(shortWords))];
+  const [first, second] = words;
+  const more = words.length - 2;
+  const sentence = !second ? first : more > 0 ? `${first}, ${second} and ${more} more` : `${first} and ${second}`;
+  return sentence ? sentence.charAt(0).toUpperCase() + sentence.slice(1) : "";
+}
+
 /** "13", "2.5": whole hours without a ".0" */
 export const hoursNumber = (hours: number) => (Number.isInteger(hours) ? String(hours) : hours.toFixed(1));

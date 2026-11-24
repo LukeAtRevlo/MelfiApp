@@ -2,20 +2,21 @@ import { router } from "expo-router";
 import { useState } from "react";
 import { View } from "react-native";
 
-import { useApi } from "@/api/client";
-import { updateMe, type Profession } from "@/api/me";
+import type { Profession } from "@/api/me";
 import { Button } from "@/components/Button";
 import { Emphasis } from "@/components/Emphasis";
 import { OnboardingScreen } from "@/components/OnboardingScreen";
 import { OptionList } from "@/components/OptionList";
 import { TextField } from "@/components/TextField";
 import { PROFESSION_OTHER_MAX, PROFESSIONS, professionLabel } from "@/data/professions";
+import { useProfile } from "@/state/profile";
 
 /** ONB-11: what best describes the therapist. Optional, so it can be skipped. */
 export default function ProfessionStep() {
-  const api = useApi();
-  const [profession, setProfession] = useState<Profession>();
-  const [other, setOther] = useState("");
+  const { profession: saved, professionOther: savedOther, setProfession: setSavedProfession } = useProfile();
+  // Starts from an earlier answer, e.g. coming back to this step
+  const [profession, setProfession] = useState<Profession | undefined>(saved);
+  const [other, setOther] = useState(savedOther ?? "");
   const otherWords = other.trim();
   const ready = profession !== undefined && (profession !== "OTHER" || otherWords.length > 0);
 
@@ -24,9 +25,7 @@ export default function ProfessionStep() {
   const next = () => {
     if (!profession) return;
     // Saved in the background like the rest of onboarding: a slow connection shouldn't hold them up
-    updateMe(api, profession === "OTHER" ? { profession, professionOther: otherWords } : { profession }).catch(() => {
-      // Optional, so nothing is lost but this answer; it can be asked again later
-    });
+    setSavedProfession(profession, otherWords);
     goOn();
   };
 

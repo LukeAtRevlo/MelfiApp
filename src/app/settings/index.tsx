@@ -116,8 +116,8 @@ export default function SettingsScreen() {
       <Text className="mb-md mt-xxl font-body text-caption uppercase tracking-wider text-ink-faint">Insights</Text>
       <View className="overflow-hidden rounded-card border border-ink-line bg-white">
         <ToggleRow
-          title="Show insights"
-          caption="Gentle look-aheads on Today, written from your schedule totals only. Client details are never used."
+          title="AI-written summaries"
+          caption="On Insights, a short summary written from your schedule totals only. Client details are never used. When off, melfi's own plain summary shows instead."
           value={showInsights}
           onChange={(value) => updateProfile({ showInsights: value })}
           last
