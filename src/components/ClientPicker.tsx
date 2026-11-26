@@ -3,7 +3,6 @@ import { UserPlus } from "lucide-react-native";
 import { useState } from "react";
 import { Pressable, Text, View } from "react-native";
 
-import { Avatar } from "@/components/Avatar";
 import { Button } from "@/components/Button";
 import { ListRow } from "@/components/ListRow";
 import { SearchField } from "@/components/SearchField";
@@ -26,7 +25,6 @@ export function ClientPicker({ value, onChange }: ClientPickerProps) {
   if (value) {
     return (
       <View className="min-h-16 flex-row items-center gap-md rounded-card border border-ink-line bg-white px-lg py-md">
-        <Avatar name={value.name} />
         <Text className="flex-1 font-body-bold text-body text-ink">{value.name}</Text>
         <Pressable
           onPress={() => onChange(undefined)}
@@ -62,7 +60,6 @@ export function ClientPicker({ value, onChange }: ClientPickerProps) {
           {matches.map((client, i) => (
             <ListRow
               key={client.id}
-              leading={<Avatar name={client.name} />}
               title={client.name}
               onPress={() => onChange(client)}
               accessibilityLabel={`Choose ${client.name}`}

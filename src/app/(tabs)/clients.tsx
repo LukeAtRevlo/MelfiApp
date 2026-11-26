@@ -4,7 +4,6 @@ import { useMemo, useState } from "react";
 import { RefreshControl, ScrollView, Text, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
-import { Avatar } from "@/components/Avatar";
 import { Button } from "@/components/Button";
 import { Emphasis } from "@/components/Emphasis";
 import { useTabBarInset } from "@/components/FloatingTabBar";
@@ -32,7 +31,6 @@ function ClientGroup({ title, items }: { title: string; items: ClientWithNext[] 
           return (
             <ListRow
               key={client.id}
-              leading={<Avatar name={client.name} />}
               title={client.name}
               subtitle={when ?? client.email}
               last={i === items.length - 1}

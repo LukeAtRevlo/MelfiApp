@@ -65,22 +65,32 @@ export default function SessionSheet() {
   const started = hasStarted(session);
   const reminder = reminderLine(session);
 
-  /** Change the status, close, and offer the way back */
-  const change = async (status: ApiSessionStatus, message: string, undoTo: ApiSessionStatus) => {
+  /**
+   * Change the status, close, and offer the way back. No way back once the client has been emailed:
+   * undoing then would leave them thinking it's cancelled
+   */
+  const change = async (
+    status: ApiSessionStatus,
+    message: string,
+    undoTo: ApiSessionStatus,
+    options?: { notifyClient?: boolean },
+  ) => {
     setBusy(true);
     setProblem(undefined);
     try {
-      await setSessionStatus(session.id, status);
+      await setSessionStatus(session.id, status, options);
       router.back();
       showToast({
         message,
-        action: {
-          label: "Undo",
-          onPress: () =>
-            setSessionStatus(session.id, undoTo).catch((e: unknown) =>
-              showToast({ message: e instanceof ApiError ? e.message : "That couldn't be undone. Please try again." }),
-            ),
-        },
+        ...(!options?.notifyClient && {
+          action: {
+            label: "Undo",
+            onPress: () =>
+              setSessionStatus(session.id, undoTo).catch((e: unknown) =>
+                showToast({ message: e instanceof ApiError ? e.message : "That couldn't be undone. Please try again." }),
+              ),
+          },
+        }),
       });
     } catch (e) {
       setProblem(e instanceof ApiError ? e.message : "That didn't work. Please try again.");
@@ -89,15 +99,26 @@ export default function SessionSheet() {
     }
   };
 
+  // Ask whether to tell the client: melfi emails them (EM-06) with a calendar file that removes it
+  const firstName = session.clientName.split(" ")[0] || "your client";
   const confirmCancel = () =>
-    Alert.alert(`Cancel ${session.clientName}'s session?`, `${when}. It'll leave your diary.`, [
-      { text: "Keep it", style: "cancel" },
-      {
-        text: "Cancel session",
-        style: "destructive",
-        onPress: () => change("CANCELLED", "Session cancelled", "BOOKED"),
-      },
-    ]);
+    Alert.alert(
+      `Cancel ${session.clientName}'s session?`,
+      `${when}. It'll leave your diary. Shall we email ${firstName} to let them know?`,
+      [
+        { text: "Keep it", style: "cancel" },
+        {
+          text: "Cancel without emailing",
+          onPress: () => change("CANCELLED", "Session cancelled", "BOOKED"),
+        },
+        {
+          text: `Cancel and email ${firstName}`,
+          style: "destructive",
+          onPress: () =>
+            change("CANCELLED", `Session cancelled. ${firstName} has been emailed.`, "BOOKED", { notifyClient: true }),
+        },
+      ],
+    );
 
   const move = () =>
     router.push({ pathname: "/book", params: { moveId: session.id, clientId: session.clientId } });

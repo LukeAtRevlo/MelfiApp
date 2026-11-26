@@ -39,15 +39,6 @@ export const clientFromApi = (record: ApiClientRecord | ApiClientWithNext): Clie
   };
 };
 
-export function initials(name: string) {
-  return name
-    .split(" ")
-    .map((part) => part.charAt(0))
-    .join("")
-    .slice(0, 2)
-    .toUpperCase();
-}
-
 /**
  * The client's soonest session that hasn't happened yet. The diary's loaded sessions come first (they
  * follow bookings and cancellations straight away). The server's answer is used only when its date is in

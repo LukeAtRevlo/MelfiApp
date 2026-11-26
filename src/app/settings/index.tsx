@@ -1,6 +1,16 @@
 import { useClerk, useUser } from "@clerk/expo";
 import { router } from "expo-router";
-import { CalendarDays, CreditCard, FileText, LogOut, RotateCcw, ShieldCheck, Trash2, UserRound } from "lucide-react-native";
+import {
+  CalendarDays,
+  CreditCard,
+  FileText,
+  LifeBuoy,
+  LogOut,
+  RotateCcw,
+  ShieldCheck,
+  Trash2,
+  UserRound,
+} from "lucide-react-native";
 import { Alert, Linking, ScrollView, Text, View } from "react-native";
 
 import { ApiError, useApi } from "@/api/client";
@@ -11,7 +21,7 @@ import { useToast } from "@/components/Toast";
 import { ToggleRow } from "@/components/ToggleRow";
 import { CALENDAR_SYNC_ENABLED } from "@/lib/features";
 import { useAccountOnboarded } from "@/lib/auth";
-import { PRIVACY_URL, TERMS_URL } from "@/lib/links";
+import { PRIVACY_URL, SUPPORT_EMAIL, SUPPORT_MAILTO, TERMS_URL } from "@/lib/links";
 import { clearSavedData } from "@/lib/storage";
 import { describeConnected, useCalendars } from "@/state/calendars";
 import { useProfile } from "@/state/profile";
@@ -146,6 +156,17 @@ export default function SettingsScreen() {
           leading={<ShieldCheck color={colors.inkMuted} size={20} strokeWidth={2} />}
           title="Privacy policy"
           onPress={() => Linking.openURL(PRIVACY_URL)}
+        />
+        <ListRow
+          leading={<LifeBuoy color={colors.inkMuted} size={20} strokeWidth={2} />}
+          title="Help and support"
+          subtitle={SUPPORT_EMAIL}
+          onPress={() =>
+            Linking.openURL(SUPPORT_MAILTO).catch(() =>
+              showToast({ message: `No email app is set up. You can write to ${SUPPORT_EMAIL}.` }),
+            )
+          }
+          accessibilityLabel={`Help and support, email ${SUPPORT_EMAIL}`}
           last
         />
       </View>

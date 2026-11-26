@@ -23,7 +23,7 @@ import {
   usualSessionLength,
 } from "@/data/schedule";
 import { formatDuration, fromDateKey, toDateKey } from "@/lib/dates";
-import { CALENDAR_SYNC_ENABLED } from "@/lib/features";
+import { CALENDAR_SYNC_ENABLED, CLIENT_CANCELLING_ENABLED } from "@/lib/features";
 import { describeConnected, useCalendars } from "@/state/calendars";
 import { useSchedule } from "@/state/schedule";
 import { colors, shadows, space } from "@/theme";
@@ -244,15 +244,19 @@ function BookingView() {
           subtitle="How soon clients can book through a link"
           onPress={() => router.push("/minimum-notice")}
           accessibilityLabel={`Minimum notice, ${describeMinimumNotice(schedule.minimumNoticeHours)}`}
+          last={!CLIENT_CANCELLING_ENABLED}
         />
-        <ListRow
-          leading={<CalendarClock color={colors.inkMuted} size={20} strokeWidth={2} />}
-          title={describeCancellation(schedule.cancellationHours)}
-          subtitle="Clients can cancel or move a session themselves until then"
-          onPress={() => router.push("/cancellation")}
-          accessibilityLabel={`Cancellation notice, ${describeCancellation(schedule.cancellationHours)}`}
-          last
-        />
+        {/* Hidden until clients can cancel or move their own booking (lib/features) */}
+        {CLIENT_CANCELLING_ENABLED && (
+          <ListRow
+            leading={<CalendarClock color={colors.inkMuted} size={20} strokeWidth={2} />}
+            title={describeCancellation(schedule.cancellationHours)}
+            subtitle="Clients can cancel or move a session themselves until then"
+            onPress={() => router.push("/cancellation")}
+            accessibilityLabel={`Cancellation notice, ${describeCancellation(schedule.cancellationHours)}`}
+            last
+          />
+        )}
       </View>
       {/* Sent by the backend; nothing to set */}
       <View className="mt-md flex-row items-start gap-sm px-xs">

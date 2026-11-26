@@ -3,7 +3,6 @@ import { Mail, MapPin, Phone, Send, Video } from "lucide-react-native";
 import { useState } from "react";
 import { Alert, Linking, Text, View } from "react-native";
 
-import { Avatar } from "@/components/Avatar";
 import { Button } from "@/components/Button";
 import { ListRow } from "@/components/ListRow";
 import { SheetScreen } from "@/components/SheetScreen";
@@ -81,9 +80,7 @@ export default function ClientSheet() {
         </>
       }
     >
-      <Avatar name={client.name} size="lg" />
-
-      <View className="mt-xl rounded-card bg-white p-lg" style={next ? shadows.card : undefined}>
+      <View className="rounded-card bg-white p-lg" style={next ? shadows.card : undefined}>
         <Text className="font-body text-caption text-ink-faint">Next session</Text>
         {next ? (
           <>

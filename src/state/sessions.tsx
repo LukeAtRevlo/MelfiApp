@@ -86,7 +86,8 @@ type SessionsContextValue = {
    * Cancels, marks as did-not-attend, or restores ("BOOKED") a session. Throws an ApiError, e.g. when
    * restoring a time that's been taken since
    */
-  setSessionStatus: (id: string, status: ApiSessionStatus) => Promise<void>;
+  /** `notifyClient` only when cancelling: emails the client that the session is cancelled */
+  setSessionStatus: (id: string, status: ApiSessionStatus, options?: { notifyClient?: boolean }) => Promise<void>;
   /** Loads every loaded week again, e.g. pull to refresh. Resolves once they're back */
   refresh: () => Promise<void>;
 };
@@ -331,9 +332,10 @@ export function SessionsProvider({ children }: { children: ReactNode }) {
   );
 
   const setSessionStatus = useCallback(
-    async (id: string, status: ApiSessionStatus) => {
+    async (id: string, status: ApiSessionStatus, options?: { notifyClient?: boolean }) => {
       try {
-        keep(await updateSession(api, id, { status }));
+        const tell = status === "CANCELLED" && options?.notifyClient;
+        keep(await updateSession(api, id, tell ? { status, notifyClient: true } : { status }));
       } catch (e) {
         throw overlapMessage(e);
       }

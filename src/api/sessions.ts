@@ -32,7 +32,10 @@ export type NewSession = {
   endDateTime: string;
 };
 
-export type SessionUpdate = Partial<Pick<ApiSession, "locationId" | "startDateTime" | "endDateTime" | "status">>;
+export type SessionUpdate = Partial<Pick<ApiSession, "locationId" | "startDateTime" | "endDateTime" | "status">> & {
+  /** Only with status CANCELLED: true emails the client that it's cancelled; left out, they aren't told */
+  notifyClient?: boolean;
+};
 
 /**
  * Sessions on these calendar dates (both included, at most 92 days), cancelled ones too.
