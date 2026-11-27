@@ -1,50 +1,33 @@
 import { router } from "expo-router";
-import { useState } from "react";
-import { Text, View } from "react-native";
+import { MapPin, Video } from "lucide-react-native";
+import { Pressable, Text, View } from "react-native";
 
-import { ApiError } from "@/api/client";
+import { BrandDot } from "@/components/BrandDot";
 import { Button } from "@/components/Button";
 import { Emphasis } from "@/components/Emphasis";
+import { ListRow } from "@/components/ListRow";
 import { OnboardingScreen } from "@/components/OnboardingScreen";
-import { TextField } from "@/components/TextField";
-import { ToggleRow } from "@/components/ToggleRow";
+import type { PlaceKind } from "@/components/PlaceForm";
 import { useSchedule } from "@/state/schedule";
+import { colors } from "@/theme";
+
+const TILES = [
+  { kind: "in-person", title: "In person", caption: "A room, clinic or practice", Icon: MapPin, bg: "bg-yellow" },
+  { kind: "remote", title: "Online", caption: "Video or a phone call", Icon: Video, bg: "bg-mint" },
+] as const;
 
 /**
- * Walkthrough: where they see clients, in person and/or by video. Comes before working hours,
- * because the backend saves hours with the places they're offered in.
+ * Walkthrough: where they see clients. Any number of rooms, and how they meet online, each added in a
+ * sheet; the list grows as they add. Comes before working hours, because the backend saves hours with
+ * the places they're offered in, so at least one is needed to carry on.
  */
 export default function Places() {
-  const { schedule, addPlace } = useSchedule();
-  const [inPerson, setInPerson] = useState(true);
-  const [placeName, setPlaceName] = useState("");
-  const [address, setAddress] = useState("");
-  const [video, setVideo] = useState(true);
-  const [videoName, setVideoName] = useState("Video call");
-  const [saving, setSaving] = useState(false);
-  const [problem, setProblem] = useState<string>();
+  const { schedule } = useSchedule();
+  const places = schedule.places;
+  const hasPlaces = places.length > 0;
 
-  // Came back to the walkthrough with places already added: nothing more to ask
-  const alreadyHasPlaces = schedule.places.length > 0;
-
-  const inPersonReady = !inPerson || (!!placeName.trim() && !!address.trim());
-  const videoReady = !video || !!videoName.trim();
-  const canContinue = alreadyHasPlaces || ((inPerson || video) && inPersonReady && videoReady && !saving);
-
-  const next = async () => {
-    if (alreadyHasPlaces) return router.push("/onboarding/hours");
-    setSaving(true);
-    setProblem(undefined);
-    try {
-      if (inPerson) await addPlace({ kind: "in-person", name: placeName.trim(), address: address.trim() });
-      if (video) await addPlace({ kind: "remote", name: videoName.trim() });
-      router.push("/onboarding/hours");
-    } catch (e) {
-      setProblem(e instanceof ApiError ? e.message : "We couldn't save these places. Please try again.");
-    } finally {
-      setSaving(false);
-    }
-  };
+  const add = (kind: PlaceKind) => router.push({ pathname: "/onboarding/place/[id]", params: { id: "new", kind } });
+  const edit = (id: string) => router.push({ pathname: "/onboarding/place/[id]", params: { id } });
 
   return (
     <OnboardingScreen
@@ -54,58 +37,76 @@ export default function Places() {
           Where do you see <Emphasis>clients</Emphasis>?
         </>
       }
-      lead="Choose one or both. You can add more places later in Schedule."
-      footer={<Button label={saving ? "Saving…" : "Continue"} fullWidth disabled={!canContinue} onPress={next} />}
+      lead="Add each place you work. Clients choose from these when they book."
+      footer={
+        <>
+          <Button
+            label="Continue"
+            fullWidth
+            disabled={!hasPlaces}
+            onPress={() => router.push("/onboarding/hours")}
+          />
+          {!hasPlaces && (
+            <Text className="text-center font-body text-caption text-ink-muted">Add at least one place to carry on.</Text>
+          )}
+        </>
+      }
     >
-      {alreadyHasPlaces ? (
-        <Text className="font-body text-body text-ink-soft">
-          You&apos;ve added {schedule.places.map((p) => p.name).join(" and ")}. You can add more in Schedule.
-        </Text>
-      ) : (
-        <View className="gap-lg">
-          <View className="overflow-hidden rounded-card border border-ink-line bg-white">
-            <ToggleRow title="In person" caption="A practice, clinic or room" value={inPerson} onChange={setInPerson} last />
-          </View>
-          {inPerson && (
-            <View className="gap-md">
-              <TextField
-                label="Place name"
-                value={placeName}
-                onChange={setPlaceName}
-                placeholder="For example, Harley Street, Room 2"
-                autoCapitalize="words"
-              />
-              <TextField
-                label="Address"
-                value={address}
-                onChange={setAddress}
-                placeholder="For example, 1 Harley Street, London"
-                hint="Shown to clients once they've booked."
-                autoCapitalize="words"
-                textContentType="fullStreetAddress"
-              />
+      <View className="flex-row gap-md">
+        {TILES.map(({ kind, title, caption, Icon, bg }) => (
+          <Pressable
+            key={kind}
+            onPress={() => add(kind)}
+            accessibilityRole="button"
+            accessibilityLabel={`Add a place: ${title}`}
+            accessibilityHint={caption}
+            className={`flex-1 gap-xs rounded-card bg-white p-lg active:bg-ink-wash ${
+              hasPlaces ? "border border-ink-line" : "border-2 border-ink"
+            }`}
+          >
+            <View className={`mb-xs h-10 w-10 items-center justify-center rounded-pill ${bg}`}>
+              <Icon color={colors.ink} size={20} strokeWidth={2} />
             </View>
-          )}
+            <Text className="font-body-bold text-body text-ink">{title}</Text>
+            <Text className="font-body text-caption text-ink-muted">{caption}</Text>
+            {!hasPlaces && <Text className="mt-sm font-body-bold text-body text-ink">+ Add</Text>}
+          </Pressable>
+        ))}
+      </View>
 
+      {hasPlaces ? (
+        <View className="mt-xxl">
+          <Text className="mb-sm font-body text-caption uppercase tracking-widest text-ink-muted">
+            Your places · {places.length}
+          </Text>
           <View className="overflow-hidden rounded-card border border-ink-line bg-white">
-            <ToggleRow title="Video call" caption="Zoom, Teams, or a phone call" value={video} onChange={setVideo} last />
+            {places.map((place, i) => {
+              const Icon = place.kind === "remote" ? Video : MapPin;
+              return (
+                <ListRow
+                  key={place.id}
+                  leading={<Icon color={colors.inkMuted} size={20} strokeWidth={2} />}
+                  title={place.name}
+                  subtitle={place.address ?? "Online · you send clients the link"}
+                  onPress={() => edit(place.id)}
+                  accessibilityLabel={`${place.name}, ${place.kind === "remote" ? "online" : "in person"}. Edit`}
+                  last={i === places.length - 1}
+                />
+              );
+            })}
           </View>
-          {video && (
-            <TextField
-              label="What you call it"
-              value={videoName}
-              onChange={setVideoName}
-              placeholder="For example, Zoom"
-              autoCapitalize="words"
-            />
-          )}
+          <Text className="mt-md font-body text-caption text-ink-muted">
+            Addresses are only shown to clients once they&apos;ve booked. You can change places any time in Schedule.
+          </Text>
         </View>
-      )}
-
-      {problem && (
-        <Text accessibilityLiveRegion="polite" className="mt-lg font-body-bold text-caption text-ink">
-          {problem}
-        </Text>
+      ) : (
+        <View className="mt-xl items-center gap-sm rounded-card border border-dashed border-ink-line p-xl">
+          <BrandDot size={28} />
+          <Text className="font-body-bold text-body text-ink">No places yet</Text>
+          <Text className="text-center font-body text-caption text-ink-soft">
+            Add the room you work from, how you meet online, or both. You can add more later in Schedule.
+          </Text>
+        </View>
       )}
     </OnboardingScreen>
   );

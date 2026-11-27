@@ -15,25 +15,34 @@ env:
 - assertVisible: "Sam Tester"
 - tapOn: "Continue"
 
-# Places: one in person, one video
+# Places: one in person, one online, each added in a sheet
 - extendedWaitUntil:
-    visible: "In person"
+    visible: "No places yet"
     timeout: 10000
-- tapOn: "In person"
+- tapOn: "Add a place: In person"
 - tapOn:
-    id: "place-name"
+    id: "name"
 - inputText: "Test Clinic"
 - tapOn:
-    id: "address"
-- inputText: "1 Test Street, London"
-- hideKeyboard
-- scrollUntilVisible:
-    element: "Video call"
-- tapOn: "Video call"
+    id: "building-and-street"
+- inputText: "1 Test Street"
 - tapOn:
-    id: "what-you-call-it"
-- inputText: "Zoom"
+    id: "town-or-city"
+- inputText: "London"
+- tapOn:
+    id: "postcode"
+- inputText: "SW1A 1AA"
 - hideKeyboard
+- tapOn: "Add place"
+- extendedWaitUntil:
+    visible: "Test Clinic"
+    timeout: 10000
+- tapOn: "Add a place: Online"
+# Zoom is chosen to start with
+- tapOn: "Add Zoom"
+- extendedWaitUntil:
+    visible: "Your places · 2"
+    timeout: 10000
 - tapOn: "Continue"
 
 # Hours (default preset), capacity (defaults). The calendar step is hidden while sync is off
