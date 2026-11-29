@@ -63,7 +63,9 @@ export default function DaySheet() {
 
           <Text className="mt-lg font-body text-caption text-ink-muted">
             Room for {plural(fits, "session")}
-            {fits > schedule.dailyCapacity ? `, kept to your limit of ${schedule.dailyCapacity}.` : "."}
+            {schedule.dailyCapacity !== null && fits > schedule.dailyCapacity
+              ? `, kept to your limit of ${schedule.dailyCapacity}.`
+              : "."}
           </Text>
 
           {day < 5 && (

@@ -25,12 +25,14 @@ import { useClients } from "@/state/clients";
 import { useSchedule } from "@/state/schedule";
 import { space } from "@/theme";
 
-type DaysChoice = 7 | 14 | 28;
+// The backend offers at most 62 days, so 6 weeks fits
+type DaysChoice = 7 | 14 | 28 | 42;
 
 const DAYS_OPTIONS: { value: DaysChoice; label: string }[] = [
   { value: 7, label: "Next 7 days" },
   { value: 14, label: "Next 2 weeks" },
   { value: 28, label: "Next 4 weeks" },
+  { value: 42, label: "Next 6 weeks" },
 ];
 
 /** A free time's start, as a timestamp */

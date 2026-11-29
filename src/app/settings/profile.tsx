@@ -5,13 +5,14 @@ import { ScrollView, Text, View } from "react-native";
 import type { Profession } from "@/api/me";
 import { Button } from "@/components/Button";
 import { OptionList } from "@/components/OptionList";
+import { ProfilePhotoPicker } from "@/components/ProfilePhotoPicker";
 import { TextField } from "@/components/TextField";
 import { useToast } from "@/components/Toast";
 import { PROFESSION_OTHER_MAX, PROFESSIONS, professionLabel } from "@/data/professions";
 import { useProfile } from "@/state/profile";
 import { space } from "@/theme";
 
-/** Settings → Profile: the name clients see, what best describes them, and the sign-in email. */
+/** Settings → Profile: the photo and name clients see, what best describes them, and the sign-in email. */
 export default function ProfileScreen() {
   const { displayName, profession, professionOther, updateProfile, setProfession } = useProfile();
   const { user } = useUser();
@@ -33,6 +34,9 @@ export default function ProfileScreen() {
       keyboardShouldPersistTaps="handled"
       contentContainerStyle={{ padding: space.xl }}
     >
+      <View className="mb-xl">
+        <ProfilePhotoPicker />
+      </View>
       <TextField
         label="Display name"
         value={name}

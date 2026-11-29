@@ -71,7 +71,8 @@ export function useNotifications() {
     const until = toDateKey(addDays(now, LOOK_AHEAD_DAYS));
     const counts = countByDate(upcomingSessions.filter((s) => s.date >= today && s.date <= until));
     for (const [date, count] of Object.entries(counts).sort(([a], [b]) => a.localeCompare(b))) {
-      if (count <= schedule.dailyCapacity) continue;
+      // No limit, nothing to flag
+      if (schedule.dailyCapacity === null || count <= schedule.dailyCapacity) continue;
       items.push({
         id: `over-limit:${date}:${count}`,
         kind: "over-limit",

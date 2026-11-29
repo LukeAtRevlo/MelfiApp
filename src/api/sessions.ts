@@ -44,6 +44,20 @@ export type SessionUpdate = Partial<Pick<ApiSession, "locationId" | "startDateTi
 export const getSessions = (api: ApiClient, from: string, to: string, timeZone: string) =>
   api.get<ApiSession[]>(`/sessions?from=${from}&to=${to}&timeZone=${encodeURIComponent(timeZone)}`);
 
+/**
+ * One client's previous sessions (started before now), newest first, cancelled and did-not-attend too.
+ * For the next page, pass the last one's startDateTime as `before`; fewer than `limit` back means no more.
+ */
+export const getClientSessions = (api: ApiClient, clientId: string, options: { before?: string; limit?: number } = {}) => {
+  // By hand: React Native's URLSearchParams doesn't support everything on every version
+  const query = [
+    options.before && `before=${encodeURIComponent(options.before)}`,
+    options.limit && `limit=${options.limit}`,
+  ].filter(Boolean);
+  const suffix = query.length ? `?${query.join("&")}` : "";
+  return api.get<ApiSession[]>(`/clients/${encodeURIComponent(clientId)}/sessions${suffix}`);
+};
+
 /** 409 if the time overlaps another session */
 export const createSession = (api: ApiClient, session: NewSession) => api.post<ApiSession>("/sessions", session);
 

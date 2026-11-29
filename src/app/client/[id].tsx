@@ -1,5 +1,5 @@
 import { router, useLocalSearchParams } from "expo-router";
-import { Mail, MapPin, Phone, Send, Video } from "lucide-react-native";
+import { History, Mail, MapPin, Phone, Send, Video } from "lucide-react-native";
 import { useState } from "react";
 import { Alert, Linking, Text, View } from "react-native";
 
@@ -14,7 +14,7 @@ import { useClients } from "@/state/clients";
 import { useSessions } from "@/state/sessions";
 import { colors, shadows } from "@/theme";
 
-/** Sheet: one client at a glance, with their next session and how to reach them. */
+/** Sheet: one client at a glance, with their next session, previous ones and how to reach them. */
 export default function ClientSheet() {
   const { id } = useLocalSearchParams<{ id: string }>();
   const { clientById, eraseClient } = useClients();
@@ -97,6 +97,17 @@ export default function ClientSheet() {
         ) : (
           <Text className="mt-xs font-body text-body text-ink-muted">Nothing booked yet.</Text>
         )}
+      </View>
+
+      {/* Their whole history, on its own screen */}
+      <View className="mt-lg overflow-hidden rounded-card border border-ink-line bg-white">
+        <ListRow
+          leading={<History color={colors.inkMuted} size={18} strokeWidth={2} />}
+          title="Previous sessions"
+          onPress={() => router.push({ pathname: "/client-sessions/[id]", params: { id: client.id } })}
+          accessibilityLabel={`Previous sessions with ${client.name}`}
+          last
+        />
       </View>
 
       <Text className="mt-xl font-body text-caption uppercase tracking-wider text-ink-faint">Contact</Text>

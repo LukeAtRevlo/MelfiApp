@@ -23,8 +23,12 @@ type SessionTimelineProps = {
 
 function TimeColumn({ time, detail, faded }: { time: string; detail: string; faded: boolean }) {
   return (
-    <View className="mr-md w-16 pt-lg">
-      <Text className={`font-display text-lead ${faded ? "text-ink-faint" : "text-ink"}`}>{time}</Text>
+    // At least 64 wide so the times line up, but free to grow: a fixed width wrapped "09:00" onto two lines
+    // on Android and with larger text
+    <View className="mr-md min-w-16 pt-lg">
+      <Text numberOfLines={1} className={`font-display text-lead ${faded ? "text-ink-faint" : "text-ink"}`}>
+        {time}
+      </Text>
       <Text className="font-body text-caption text-ink-faint">{detail}</Text>
     </View>
   );

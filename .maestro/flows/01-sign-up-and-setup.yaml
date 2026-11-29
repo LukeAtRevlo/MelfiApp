@@ -45,6 +45,12 @@ env:
     timeout: 10000
 - tapOn: "Continue"
 
+# Session types: the first one ("Session, 50 min") is made for every new account; keep it
+- extendedWaitUntil:
+    visible: "Your sessions · 1"
+    timeout: 10000
+- tapOn: "Continue"
+
 # Hours (default preset), capacity (defaults). The calendar step is hidden while sync is off
 # (CALENDAR_SYNC_ENABLED); if it's on, it's skipped here
 - extendedWaitUntil:

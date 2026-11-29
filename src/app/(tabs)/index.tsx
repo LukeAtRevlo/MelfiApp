@@ -1,5 +1,5 @@
 import { router } from "expo-router";
-import { CalendarSearch, ChevronRight, Clock, Settings } from "lucide-react-native";
+import { CalendarSearch, ChevronLeft, ChevronRight, Clock, Settings } from "lucide-react-native";
 import { useCallback, useEffect, useState } from "react";
 import { Pressable, RefreshControl, ScrollView, Text, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
@@ -13,9 +13,11 @@ import { useTabBarInset } from "@/components/FloatingTabBar";
 import { IconButton } from "@/components/IconButton";
 import { NeedsYouCard } from "@/components/NeedsYouCard";
 import { ScheduleNotice } from "@/components/ScheduleNotice";
+import { SegmentedControl } from "@/components/SegmentedControl";
 import { SessionsGate } from "@/components/SessionsGate";
 import { TextLink } from "@/components/TextLink";
 import { SessionTimeline } from "@/components/SessionTimeline";
+import { WeekAgenda } from "@/components/WeekAgenda";
 import { WeekStrip } from "@/components/WeekStrip";
 import { getExternalEventsForWeek } from "@/data/externalEvents";
 import { describeHours, hoursForDate, isChanged } from "@/data/schedule";
@@ -31,6 +33,18 @@ import { colors, space } from "@/theme";
 
 const shortDate = (date: Date) => date.toLocaleDateString("en-GB", { day: "numeric", month: "short" });
 
+type TodayView = "day" | "week";
+const VIEWS = [
+  { value: "day", label: "Day" },
+  { value: "week", label: "Week" },
+] as const;
+
+/** "this week", "next week", "last week" or "that week", for the week view's heading */
+function weekWords(monday: Date, now: Date) {
+  const weeks = Math.round((monday.getTime() - startOfWeek(now).getTime()) / (7 * 86_400_000));
+  return weeks === 0 ? "this week" : weeks === 1 ? "next week" : weeks === -1 ? "last week" : "that week";
+}
+
 export default function TodayScreen() {
   const insets = useSafeAreaInsets();
   const { refreshing, onRefresh } = usePullToRefresh();
@@ -42,6 +56,8 @@ export default function TodayScreen() {
   const now = new Date();
   const today = toDateKey(now);
   const { viewDate: selectedDate, setViewDate: setSelectedDate } = useViewDate();
+  // One day in detail, or the whole week on one screen (APP-21)
+  const [view, setView] = useState<TodayView>("day");
   // Which way the date last moved, so the day slides in from that side (later dates from the right)
   const [dateMove, setDateMove] = useState<{ date: string; direction: FadeDirection }>({
     date: selectedDate,
@@ -101,14 +117,21 @@ export default function TodayScreen() {
       }}
     >
       <View className="flex-row items-center justify-between gap-md px-xl">
-        <View className="flex-1">
+        {/* Tapping the date opens "Go to a date", like the calendar button beside it */}
+        <Pressable
+          onPress={() => router.push("/go-to-date")}
+          accessibilityRole="button"
+          accessibilityLabel={`${relativeDay(selectedDate, now)}, ${shownWeekday} ${shownDate}`}
+          accessibilityHint="Go to a date"
+          className="flex-1 active:opacity-60"
+        >
           <Text className="font-body text-caption uppercase tracking-wider text-ink-faint">
             {relativeDay(selectedDate, now)}
           </Text>
-          <Text accessibilityRole="header" accessibilityLiveRegion="polite" className="mt-xs font-display text-title text-ink">
+          <Text accessibilityLiveRegion="polite" className="mt-xs font-display text-title text-ink">
             {shownWeekday} <Emphasis>{shownDate}</Emphasis>
           </Text>
-        </View>
+        </Pressable>
         <View className="flex-row gap-sm">
           <IconButton icon={CalendarSearch} label="Go to a date" onPress={() => router.push("/go-to-date")} />
           <IconButton icon={Settings} label="Settings" onPress={() => router.push("/settings")} />
@@ -119,92 +142,143 @@ export default function TodayScreen() {
         <ScheduleNotice />
       </View>
 
-      {/* Swipe the strip for other weeks; "Today" appears once you've moved away */}
-      <View className="mt-xl min-h-11 flex-row items-center justify-between px-xl">
-        <Text accessibilityLiveRegion="polite" className="font-body-bold text-body text-ink">
-          {weekLabel}
-        </Text>
-        {!isToday && (
-          <TextLink label="Back to today" onPress={() => setSelectedDate(today)} accessibilityHint="Shows today's sessions" />
-        )}
+      <View className="mt-lg px-xl">
+        <SegmentedControl options={VIEWS} value={view} onChange={setView} />
       </View>
 
-      <View className="mt-sm">
-        <WeekStrip
-          selectedDate={selectedDate}
-          today={today}
-          countsForWeek={countsForWeek}
-          capacity={dailyCapacity}
-          onSelect={setSelectedDate}
-        />
-      </View>
-      {/* APP-01: "2 things need you", opening Insights. Hidden when nothing does */}
-      {needsYou.length > 0 && (
-        <View className="mt-xxl px-xl">
-          <NeedsYouCard entries={needsYou} />
-        </View>
-      )}
-
-      {/* New accounts: add a client, then book. Hides itself once both are done */}
-      <GettingStarted />
-
-      {/* Slides in again whenever another date is picked; the session cards then follow one by one */}
-      <FadeIn
-        trigger={selectedDate}
-        direction={dateMove.direction}
-        style={{ marginTop: space.xxxl, paddingHorizontal: space.xl }}
-      >
-        <SessionsGate date={selectedDate}>
-          {sessions.length === 0 ? (
-            <Text className="font-display text-heading text-ink">
-              A <Emphasis>clear</Emphasis> day.
-            </Text>
-          ) : (
-            <Text className="font-display text-heading text-ink">
-              <Emphasis>{sessions.length}</Emphasis>{" "}
-              {sessions.length === 1 ? "session" : "sessions"} {when}.
-            </Text>
-          )}
-
-          {/* This day's working hours, with a shortcut to change just this date. Hidden until the real hours
-              have loaded; the notice at the top explains if they can't */}
-          {scheduleLoaded && (
-            <Pressable
-              onPress={() => router.push(`/date/${selectedDate}`)}
-              disabled={!canChangeDay}
-              accessibilityRole="button"
-              accessibilityLabel={`Working hours ${when}: ${hoursText}${dayChanged ? ", changed" : ""}`}
-              accessibilityHint={canChangeDay ? "Change the hours for this day only" : undefined}
-              className="mt-md min-h-11 flex-row flex-wrap items-center gap-sm self-start active:opacity-60"
-            >
-              <Clock color={colors.inkMuted} size={16} strokeWidth={2} />
-              <Text className="font-body text-body text-ink-muted">{hoursText}</Text>
-              {dayChanged && <Badge label="Changed" tone="emphasis" />}
-              {canChangeDay && (
-                <View className="flex-row items-center">
-                  <Text className="font-body-bold text-body text-ink">Change</Text>
-                  <ChevronRight color={colors.ink} size={16} strokeWidth={2.25} />
-                </View>
+      {view === "week" ? (
+        <>
+          {/* Week by week with the arrows; "This week" appears once you've moved away */}
+          <View className="mt-xl flex-row items-center justify-between gap-sm px-xl">
+            <IconButton icon={ChevronLeft} label="Previous week" onPress={() => setSelectedDate(toDateKey(addDays(selectedDay, -7)))} />
+            <View className="flex-1 items-center">
+              <Text accessibilityLiveRegion="polite" className="font-body-bold text-body text-ink">
+                {weekLabel}
+              </Text>
+              {isThisWeek ? (
+                <Text className="font-body text-caption text-ink-muted">
+                  {shortDate(days[0])} – {shortDate(days[6])}
+                </Text>
+              ) : (
+                <TextLink label="This week" onPress={() => setSelectedDate(today)} accessibilityHint="Shows this week" />
               )}
-            </Pressable>
-          )}
+            </View>
+            <IconButton icon={ChevronRight} label="Next week" onPress={() => setSelectedDate(toDateKey(addDays(selectedDay, 7)))} />
+          </View>
 
-          {/* A clear day: point to the next session after it, so there's always somewhere to go */}
-          {sessions.length === 0 && nextAfter && (
-            <View className="mt-xl">
-              <NextSessionCard session={nextAfter} onPress={() => setSelectedDate(nextAfter.date)} />
+          {needsYou.length > 0 && (
+            <View className="mt-xxl px-xl">
+              <NeedsYouCard entries={needsYou} />
             </View>
           )}
 
-          <View className="mt-xxxl">
-            <SessionTimeline
-              sessions={sessions}
-              events={events}
-              nextSessionId={nextSession?.id}
+          {/* Slides in from the side the week moved towards; the days then follow one by one */}
+          <FadeIn trigger={weekKey} direction={dateMove.direction} style={{ marginTop: space.xxl, paddingHorizontal: space.xl }}>
+            <SessionsGate date={selectedDate}>
+              <WeekAgenda
+                days={days}
+                sessions={weekSessions}
+                schedule={schedule}
+                weekWords={weekWords(days[0], now)}
+                dayNote={(date) => (date === today ? "Today" : date === toDateKey(addDays(now, 1)) ? "Tomorrow" : undefined)}
+                onOpenDay={(date) => {
+                  setSelectedDate(date);
+                  setView("day");
+                }}
+              />
+            </SessionsGate>
+          </FadeIn>
+        </>
+      ) : (
+        <>
+          {/* Swipe the strip for other weeks; "Today" appears once you've moved away */}
+          <View className="mt-xl min-h-11 flex-row items-center justify-between px-xl">
+            <Text accessibilityLiveRegion="polite" className="font-body-bold text-body text-ink">
+              {weekLabel}
+            </Text>
+            {!isToday && (
+              <TextLink label="Back to today" onPress={() => setSelectedDate(today)} accessibilityHint="Shows today's sessions" />
+            )}
+          </View>
+
+          <View className="mt-sm">
+            <WeekStrip
+              selectedDate={selectedDate}
+              today={today}
+              countsForWeek={countsForWeek}
+              capacity={dailyCapacity}
+              onSelect={setSelectedDate}
             />
           </View>
-        </SessionsGate>
-      </FadeIn>
+          {/* APP-01: "2 things need you", opening Insights. Hidden when nothing does */}
+          {needsYou.length > 0 && (
+            <View className="mt-xxl px-xl">
+              <NeedsYouCard entries={needsYou} />
+            </View>
+          )}
+
+          {/* New accounts: add a client, then book. Hides itself once both are done */}
+          <GettingStarted />
+
+          {/* Slides in again whenever another date is picked; the session cards then follow one by one */}
+          <FadeIn
+            trigger={selectedDate}
+            direction={dateMove.direction}
+            style={{ marginTop: space.xxxl, paddingHorizontal: space.xl }}
+          >
+            <SessionsGate date={selectedDate}>
+              {sessions.length === 0 ? (
+                <Text className="font-display text-heading text-ink">
+                  A <Emphasis>clear</Emphasis> day.
+                </Text>
+              ) : (
+                <Text className="font-display text-heading text-ink">
+                  <Emphasis>{sessions.length}</Emphasis>{" "}
+                  {sessions.length === 1 ? "session" : "sessions"} {when}.
+                </Text>
+              )}
+
+              {/* This day's working hours, with a shortcut to change just this date. Hidden until the real hours
+                  have loaded; the notice at the top explains if they can't */}
+              {scheduleLoaded && (
+                <Pressable
+                  onPress={() => router.push(`/date/${selectedDate}`)}
+                  disabled={!canChangeDay}
+                  accessibilityRole="button"
+                  accessibilityLabel={`Working hours ${when}: ${hoursText}${dayChanged ? ", changed" : ""}`}
+                  accessibilityHint={canChangeDay ? "Change the hours for this day only" : undefined}
+                  className="mt-md min-h-11 flex-row flex-wrap items-center gap-sm self-start active:opacity-60"
+                >
+                  <Clock color={colors.inkMuted} size={16} strokeWidth={2} />
+                  <Text className="font-body text-body text-ink-muted">{hoursText}</Text>
+                  {dayChanged && <Badge label="Changed" tone="emphasis" />}
+                  {canChangeDay && (
+                    <View className="flex-row items-center">
+                      <Text className="font-body-bold text-body text-ink">Change</Text>
+                      <ChevronRight color={colors.ink} size={16} strokeWidth={2.25} />
+                    </View>
+                  )}
+                </Pressable>
+              )}
+
+              {/* A clear day: point to the next session after it, so there's always somewhere to go */}
+              {sessions.length === 0 && nextAfter && (
+                <View className="mt-xl">
+                  <NextSessionCard session={nextAfter} onPress={() => setSelectedDate(nextAfter.date)} />
+                </View>
+              )}
+
+              <View className="mt-xxxl">
+                <SessionTimeline
+                  sessions={sessions}
+                  events={events}
+                  nextSessionId={nextSession?.id}
+                />
+              </View>
+            </SessionsGate>
+          </FadeIn>
+        </>
+      )}
     </ScrollView>
   );
 }

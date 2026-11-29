@@ -46,6 +46,8 @@ export type Me = {
   /** Their own words when profession is "OTHER"; null otherwise */
   professionOther: string | null;
   signInMethod: SignInMethod | null;
+  /** Their profile photo's public address, or null for none. Clients see it when they book. Read-only here */
+  photoUrl: string | null;
   access: MeAccess;
 };
 
@@ -91,3 +93,17 @@ export const updateMe = (api: ApiClient, change: MeUpdate) =>
   api.patch<Me>("/me", change);
 
 export const deleteMe = (api: ApiClient) => api.delete("/me");
+
+/**
+ * Sets the profile photo from an image file on the phone (already shrunk to a small JPEG; see
+ * lib/profilePhoto). Returns the account with its new photoUrl.
+ */
+export const uploadPhoto = (api: ApiClient, fileUri: string) => {
+  const form = new FormData();
+  // React Native's FormData takes a file as { uri, name, type }; api.upload sends it
+  form.append("photo", { uri: fileUri, name: "photo.jpg", type: "image/jpeg" } as unknown as Blob);
+  return api.upload<Me>("/me/photo", form);
+};
+
+/** Removes the profile photo. Returns the account with photoUrl null */
+export const removePhoto = (api: ApiClient) => api.delete<Me>("/me/photo");

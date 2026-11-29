@@ -84,7 +84,8 @@ export default function BookScreen() {
   // Free times come from the backend, except when moving a session (it would count that session as busy)
   // or on a day already at the daily limit (the backend offers nothing then, but melfi never blocks a
   // therapist from a fuller day; it just says so)
-  const worksItOutHere = !!moving || booked >= schedule.dailyCapacity;
+  const atLimit = schedule.dailyCapacity !== null && booked >= schedule.dailyCapacity;
+  const worksItOutHere = !!moving || atLimit;
   const fromServer = useAvailability(
     worksItOutHere
       ? undefined
@@ -239,7 +240,7 @@ export default function BookScreen() {
                   </Text>
                 )}
 
-                {booked >= schedule.dailyCapacity && times.length > 0 && (
+                {atLimit && times.length > 0 && (
                   <Text className="mt-lg font-body text-caption text-ink-muted">
                     {weekday} already has {booked}{" "}
                     {booked === 1 ? "session" : "sessions"}, your daily limit is{" "}

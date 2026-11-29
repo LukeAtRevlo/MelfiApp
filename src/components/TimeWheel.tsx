@@ -30,11 +30,19 @@ type TimeWheelProps = {
   onChange: (time: number) => void;
   /** e.g. "From", read out by screen readers */
   label: string;
+  /** How each value reads; times ("09:00") unless given, e.g. formatDuration for lengths ("50 min") */
+  format?: (value: number) => string;
 };
 
 /** One time on the wheel: fades and shrinks with distance from the band, on the UI thread as it scrolls. */
-function WheelItem(props: { time: number; index: number; offset: SharedValue<number>; onPress: () => void }) {
-  const { time, index, offset, onPress } = props;
+function WheelItem(props: {
+  time: number;
+  index: number;
+  offset: SharedValue<number>;
+  onPress: () => void;
+  format: (value: number) => string;
+}) {
+  const { time, index, offset, onPress, format } = props;
 
   const style = useAnimatedStyle(() => {
     const distance = Math.abs(offset.get() / ITEM_HEIGHT - index);
@@ -50,18 +58,19 @@ function WheelItem(props: { time: number; index: number; offset: SharedValue<num
       <Animated.Text
         style={[{ fontFamily: fonts.display, fontSize: fontSizes.title, color: colors.ink, textAlign: "center" }, style]}
       >
-        {formatTime(time)}
+        {format(time)}
       </Animated.Text>
     </Pressable>
   );
 }
 
 /**
- * A scroll wheel of times. The native scroll view does the moving and snapping; a time is only chosen
- * once the wheel comes to rest, so it never pulls against your finger. Tapping a time moves to it.
+ * A scroll wheel of times (or, with `format`, other values such as session lengths). The native scroll
+ * view does the moving and snapping; a value is only chosen once the wheel comes to rest, so it never
+ * pulls against your finger. Tapping a value moves to it.
  * Screen readers get it as an adjustable control: swipe up or down to change.
  */
-export function TimeWheel({ options, value, onChange, label }: TimeWheelProps) {
+export function TimeWheel({ options, value, onChange, label, format = formatTime }: TimeWheelProps) {
   const scrollRef = useAnimatedRef<Animated.ScrollView>();
   const index = Math.max(0, options.indexOf(value));
   const offset = useSharedValue(index * ITEM_HEIGHT);
@@ -123,7 +132,7 @@ export function TimeWheel({ options, value, onChange, label }: TimeWheelProps) {
       accessible
       accessibilityRole="adjustable"
       accessibilityLabel={label}
-      accessibilityValue={{ text: formatTime(value) }}
+      accessibilityValue={{ text: format(value) }}
       accessibilityActions={[{ name: "increment" }, { name: "decrement" }]}
       onAccessibilityAction={(event) => step(event.nativeEvent.actionName === "increment" ? 1 : -1)}
       style={{ height: ITEM_HEIGHT * VISIBLE_ITEMS }}
@@ -154,6 +163,7 @@ export function TimeWheel({ options, value, onChange, label }: TimeWheelProps) {
             time={time}
             index={i}
             offset={offset}
+            format={format}
             onPress={() => {
               scrollToIndex(i, true);
               if (time !== latest.current.value) onChange(time);

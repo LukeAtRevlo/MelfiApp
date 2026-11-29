@@ -2,7 +2,7 @@ import { useAuth } from "@clerk/expo";
 import { createContext, useContext, useEffect, useMemo, useState, type ReactNode } from "react";
 
 import { useApi } from "@/api/client";
-import { accountReady, updateMe, type Me, type MeUpdate, type Profession } from "@/api/me";
+import { accountReady, removePhoto, updateMe, uploadPhoto, type Me, type MeUpdate, type Profession } from "@/api/me";
 import { usePersistedState } from "@/lib/storage";
 
 /** How the therapist created their account; a Google or Microsoft account can also bring its calendar */
@@ -26,6 +26,8 @@ export type Profile = {
   profession?: Profession;
   /** Their own words when profession is "OTHER" */
   professionOther?: string;
+  /** Their profile photo's public address; clients see it when they book. Changed with setPhoto/removePhoto */
+  photoUrl?: string;
 };
 
 const emptyProfile: Profile = { displayName: "", onboarded: false, showInsights: true, emailOnBooking: true };
@@ -42,6 +44,7 @@ const fromMe = (me: Me, current: Profile): Profile => ({
   emailOnBooking: me.emailOnBooking,
   profession: me.profession ?? undefined,
   professionOther: me.professionOther ?? undefined,
+  photoUrl: me.photoUrl ?? undefined,
 });
 
 type ProfileContextValue = Profile & {
@@ -51,6 +54,9 @@ type ProfileContextValue = Profile & {
   updateProfile: (change: Partial<Profile>) => void;
   /** Saves a profession; professionOther goes only with "OTHER", as the backend requires */
   setProfession: (profession: Profession, other?: string) => void;
+  /** Uploads a photo file from the phone (see lib/profilePhoto). Rejects with an ApiError if it can't */
+  setPhoto: (fileUri: string) => Promise<void>;
+  removePhoto: () => Promise<void>;
 };
 
 const ProfileContext = createContext<ProfileContextValue | null>(null);
@@ -102,8 +108,9 @@ export function ProfileProvider({ children }: { children: ReactNode }) {
         // Show the change straight away, then save it
         setProfile((p) => ({ ...p, ...change }));
         if (!isSignedIn) return;
-        // signInMethod stays on the phone: the backend treats it as read-only and gets it from Clerk
-        const { signInMethod: _local, ...update }: Partial<Profile> = change;
+        // signInMethod stays on the phone: the backend treats it as read-only and gets it from Clerk.
+        // The photo has its own upload (setPhoto), so it's never sent here.
+        const { signInMethod: _local, photoUrl: _photo, ...update }: Partial<Profile> = change;
         if (Object.keys(update).length === 0) return;
         updateMe(api, update satisfies MeUpdate).catch(() => {
           // TODO: retry when back online. The device keeps the change meanwhile.
@@ -118,6 +125,15 @@ export function ProfileProvider({ children }: { children: ReactNode }) {
         updateMe(api, update).catch(() => {
           // TODO: retry when back online. The device keeps the change meanwhile.
         });
+      },
+      // Unlike the settings above, a photo isn't shown until it's saved: there's no file to show offline
+      setPhoto: async (fileUri) => {
+        const me = await uploadPhoto(api, fileUri);
+        setProfile((p) => ({ ...p, photoUrl: me.photoUrl ?? undefined }));
+      },
+      removePhoto: async () => {
+        await removePhoto(api);
+        setProfile((p) => ({ ...p, photoUrl: undefined }));
       },
     }),
     [profile, ready, account, userId, setProfile, api, isSignedIn],

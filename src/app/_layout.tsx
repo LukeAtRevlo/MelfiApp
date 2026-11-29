@@ -14,6 +14,7 @@ import * as SplashScreen from "expo-splash-screen";
 import { StatusBar } from "expo-status-bar";
 import { useEffect, useRef, useState } from "react";
 import { Pressable, Text } from "react-native";
+import { useReducedMotion } from "react-native-reanimated";
 
 import { ToastProvider } from "@/components/Toast";
 import { useInApp } from "@/lib/auth";
@@ -49,13 +50,18 @@ const sheet = {
   contentStyle: { backgroundColor: colors.paper },
 };
 
-/** Full-screen forms that slide up, with Cancel in the header since iOS shows no back button there */
-const form = (title: string) => ({
+/**
+ * Full-screen forms that slide up, with Cancel (or Close, for ones that only show things) in the header
+ * since iOS shows no back button there.
+ * The title is centred on Android too: there it would otherwise sit right up against Cancel.
+ */
+const form = (title: string, close = "Cancel") => ({
   presentation: "modal" as const,
   title,
+  headerTitleAlign: "center" as const,
   headerLeft: () => (
-    <Pressable onPress={() => router.back()} accessibilityRole="button" hitSlop={12} className="min-h-11 justify-center">
-      <Text className="font-body text-body text-ink">Cancel</Text>
+    <Pressable onPress={() => router.back()} accessibilityRole="button" hitSlop={12} className="min-h-11 justify-center pr-lg">
+      <Text className="font-body text-body text-ink">{close}</Text>
     </Pressable>
   ),
 });
@@ -79,6 +85,9 @@ function AppStack() {
   const schedule = useSchedule();
   const calendars = useCalendars();
   const subscription = useSubscription();
+  // Screens move as DESIGN.md describes; with Reduce Motion on they just appear, like the tabs
+  const reduceMotion = useReducedMotion();
+  const motion = (animation: "ios_from_right" | "slide_from_bottom" | "fade") => (reduceMotion ? "none" : animation);
   // At start-up, also wait to know whether they're subscribed, so a subscriber never glimpses the paywall
   const ready =
     auth.isLoaded &&
@@ -115,10 +124,13 @@ function AppStack() {
         headerTitleStyle: { fontFamily: fonts.display, fontSize: fontSizes.body },
         headerShadowVisible: false,
         contentStyle: { backgroundColor: colors.paper },
+        // Pages slide in from the right, the iPhone way on Android too, so both feel the same
+        animation: motion("ios_from_right"),
       }}
     >
+      {/* Moving between signed out, the paywall and the app cross-fades: it's a change of place, not a step forward */}
       <Stack.Protected guard={inApp && subscribed}>
-        <Stack.Screen name="(tabs)" options={{ headerShown: false }} />
+        <Stack.Screen name="(tabs)" options={{ headerShown: false, animation: motion("fade") }} />
 
         <Stack.Screen name="settings/index" options={{ title: "Settings" }} />
         <Stack.Screen name="settings/calendars" options={{ title: "Calendars" }} />
@@ -132,26 +144,33 @@ function AppStack() {
         <Stack.Screen name="hours" options={{ ...sheet, gestureEnabled: false }} />
         <Stack.Screen name="daily-limit" options={sheet} />
         <Stack.Screen name="buffer" options={sheet} />
-        <Stack.Screen name="session-type/[id]" options={sheet} />
+        {/* No swipe-to-dismiss here either: the length is a wheel */}
+        <Stack.Screen name="session-type/[id]" options={{ ...sheet, gestureEnabled: false }} />
         <Stack.Screen name="cancellation" options={sheet} />
         <Stack.Screen name="minimum-notice" options={sheet} />
         <Stack.Screen name="place/[id]" options={sheet} />
         <Stack.Screen name="new-session" options={sheet} />
-        <Stack.Screen name="book" options={form("Book a session")} />
-        <Stack.Screen name="booking-link" options={form("Send a booking link")} />
-        <Stack.Screen name="free-times" options={form("Free times")} />
+        {/* Forms slide up from the bottom, as iOS modals do, on Android too */}
+        <Stack.Screen name="book" options={{ ...form("Book a session"), animation: motion("slide_from_bottom") }} />
+        <Stack.Screen name="booking-link" options={{ ...form("Send a booking link"), animation: motion("slide_from_bottom") }} />
+        <Stack.Screen name="free-times" options={{ ...form("Free times"), animation: motion("slide_from_bottom") }} />
         <Stack.Screen name="client/[id]" options={sheet} />
+        {/* A modal, so it shows above the client sheet it's opened from */}
+        <Stack.Screen
+          name="client-sessions/[id]"
+          options={{ ...form("Previous sessions", "Close"), animation: motion("slide_from_bottom") }}
+        />
         <Stack.Screen name="session/[id]" options={sheet} />
         <Stack.Screen name="new-client" options={sheet} />
         <Stack.Screen name="connect/[provider]" options={sheet} />
       </Stack.Protected>
 
       <Stack.Protected guard={needsPaywall}>
-        <Stack.Screen name="subscribe" options={{ headerShown: false, gestureEnabled: false }} />
+        <Stack.Screen name="subscribe" options={{ headerShown: false, gestureEnabled: false, animation: motion("fade") }} />
       </Stack.Protected>
 
       <Stack.Protected guard={inWalkthrough}>
-        <Stack.Screen name="onboarding" options={{ headerShown: false }} />
+        <Stack.Screen name="onboarding" options={{ headerShown: false, animation: motion("fade") }} />
       </Stack.Protected>
     </Stack>
   );

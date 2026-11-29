@@ -1,4 +1,5 @@
 import { router, useLocalSearchParams } from "expo-router";
+import { Contact } from "lucide-react-native";
 import { useState } from "react";
 import { Text, View } from "react-native";
 
@@ -7,6 +8,7 @@ import { Button } from "@/components/Button";
 import { SheetScreen } from "@/components/SheetScreen";
 import { TextField } from "@/components/TextField";
 import { looksLikeEmail } from "@/lib/auth";
+import { pickContact } from "@/lib/contacts";
 import { useClients } from "@/state/clients";
 
 /** What the backend accepts: digits, spaces, brackets, dashes and an optional leading + */
@@ -27,6 +29,21 @@ export default function ClientFormSheet() {
   const [phone, setPhone] = useState(existing?.phone ?? "");
   const [saving, setSaving] = useState(false);
   const [problem, setProblem] = useState<string>();
+
+  // New clients only: fill the form from one contact they choose. Nothing is saved until "Add client"
+  const fromContacts = async () => {
+    setProblem(undefined);
+    try {
+      const picked = await pickContact();
+      if (!picked) return;
+      setFirstName(picked.firstName);
+      setLastName(picked.lastName);
+      setEmail(picked.email);
+      setPhone(picked.phone);
+    } catch {
+      setProblem("We couldn't open your contacts. You can type their details instead.");
+    }
+  };
 
   const emailError = email.trim() && !looksLikeEmail(email) ? "That email doesn't look quite right." : undefined;
   const phoneError = phone.trim() && !looksLikePhone(phone) ? "Use digits, spaces and an optional + only." : undefined;
@@ -81,6 +98,21 @@ export default function ClientFormSheet() {
         </>
       }
     >
+      {!existing && (
+        <View className="mb-xl gap-sm">
+          <Button
+            label="Choose from contacts"
+            variant="quiet"
+            fullWidth
+            icon={Contact}
+            onPress={fromContacts}
+          />
+          <Text className="text-center font-body text-caption text-ink-muted">
+            Fills in their details. melfi only sees the person you choose.
+          </Text>
+        </View>
+      )}
+
       <View className="gap-lg">
         <View className="flex-row gap-md">
           <View className="flex-1">

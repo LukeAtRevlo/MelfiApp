@@ -44,7 +44,7 @@ export default function Places() {
             label="Continue"
             fullWidth
             disabled={!hasPlaces}
-            onPress={() => router.push("/onboarding/hours")}
+            onPress={() => router.push("/onboarding/sessions")}
           />
           {!hasPlaces && (
             <Text className="text-center font-body text-caption text-ink-muted">Add at least one place to carry on.</Text>

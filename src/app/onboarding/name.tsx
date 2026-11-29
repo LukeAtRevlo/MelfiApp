@@ -6,6 +6,7 @@ import { Text, View } from "react-native";
 import { Button } from "@/components/Button";
 import { Emphasis } from "@/components/Emphasis";
 import { OnboardingScreen } from "@/components/OnboardingScreen";
+import { ProfilePhotoPicker } from "@/components/ProfilePhotoPicker";
 import { TextField } from "@/components/TextField";
 import { useProfile } from "@/state/profile";
 import { shadows } from "@/theme";
@@ -47,6 +48,9 @@ export default function DisplayName() {
         </>
       }
     >
+      <View className="mb-xl">
+        <ProfilePhotoPicker />
+      </View>
       <TextField
         label="Display name"
         value={value}

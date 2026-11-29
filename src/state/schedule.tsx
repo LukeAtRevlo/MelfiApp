@@ -183,7 +183,7 @@ async function fetchSchedule(
         overrides.map((o) => [o.date, overrideFromApi(o)]),
       ),
       ...(week
-        ? settingsFromApi(week, defaultSchedule.dailyCapacity)
+        ? settingsFromApi(week)
         : firstSettings()),
     },
     saved: {
@@ -287,7 +287,11 @@ export function ScheduleProvider({ children }: { children: ReactNode }) {
       // Settings first: they need no place, and create the schedule if there isn't one yet
       const settings = settingsToApi(pickSettings(desired));
       if (JSON.stringify(settings) !== saved.settings) {
-        const updated = await patchSchedule(api, settings);
+        // In a PATCH, a null limit means "unchanged"; removing the limit needs saying so
+        const updated = await patchSchedule(api, {
+          ...settings,
+          ...(settings.dailySessionLimit === null && { clearDailySessionLimit: true }),
+        });
         saved.settings = JSON.stringify(normaliseApiSettings(updated));
         if (!saved.hasSchedule) {
           saved.hasSchedule = true;
@@ -361,7 +365,8 @@ export function ScheduleProvider({ children }: { children: ReactNode }) {
             server: loaded,
             archived: removed,
           });
-          // A saved schedule with no daily limit: the app plans with one, so save the one it shows
+          // Settings the app reads differently from how they're stored (e.g. a server that doesn't send
+          // minimum notice yet): save what the app shows
           if (
             saved.hasSchedule &&
             JSON.stringify(settingsToApi(pickSettings(loaded))) !==

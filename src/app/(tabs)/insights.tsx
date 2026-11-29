@@ -13,10 +13,12 @@ import { Button } from "@/components/Button";
 import { Emphasis } from "@/components/Emphasis";
 import { FadeIn, staggeredEntering } from "@/components/FadeIn";
 import { useTabBarInset } from "@/components/FloatingTabBar";
+import { InsightsIcon } from "@/components/InsightsIcon";
 import { SegmentedControl } from "@/components/SegmentedControl";
 import { useToast } from "@/components/Toast";
 import { describeDay, formatTime, toDateKey } from "@/lib/dates";
 import { hoursNumber, type InsightPeriod, type NeedsYouEntry } from "@/lib/insightsView";
+import { useCalmLoading } from "@/lib/useCalmLoading";
 import { useClients } from "@/state/clients";
 import { useInsights } from "@/state/insights";
 import type { AppNotification, NotificationKind } from "@/state/notifications";
@@ -59,18 +61,32 @@ const RECENT_ICONS: Record<ApiRecentItem["type"], LucideIcon> = {
   LINK_ENDED_UNUSED: BellRing,
 };
 
+/** "Summary" with the Insights lightbulb, at the top of either card */
+function SummaryLabel({ color, className }: { color: string; className: string }) {
+  return (
+    <View className="flex-row items-center gap-xs">
+      <InsightsIcon color={color} size={14} />
+      <Text className={`font-body text-caption ${className}`}>Summary</Text>
+    </View>
+  );
+}
+
 /** The dark summary card (APP-02), with the breathing dot while the sentence is written (APP-19) */
 function SummaryCard({ data, pending, gaveUp }: { data?: ApiInsights; pending: boolean; gaveUp: boolean }) {
   const sentence = data ? (data.summary.text ?? (gaveUp ? sentenceFromTotals(data) : undefined)) : undefined;
   const writing = !data || (pending && !sentence);
+  // "Looking over your diary…" only when it takes a moment, and then for at least a breath (no flicker)
+  const showWriting = useCalmLoading(writing);
 
   // A quiet week: a lighter card with melfi's own words (APP-03)
-  if (data?.quiet && !writing) {
+  if (data?.quiet && !writing && !showWriting) {
     return (
-      <View className="rounded-card bg-ink-wash p-xl">
-        <Text className="font-body text-caption text-ink-muted">Summary</Text>
-        <Text className="mt-sm font-body text-body text-ink-soft">{sentence}</Text>
-      </View>
+      <FadeIn trigger="quiet">
+        <View className="rounded-card bg-ink-wash p-xl">
+          <SummaryLabel color={colors.inkMuted} className="text-ink-muted" />
+          <Text className="mt-sm font-body text-body text-ink-soft">{sentence}</Text>
+        </View>
+      </FadeIn>
     );
   }
 
@@ -81,9 +97,9 @@ function SummaryCard({ data, pending, gaveUp }: { data?: ApiInsights; pending: b
       end={{ x: 1, y: 1 }}
       style={[{ borderRadius: radii.card, padding: space.xl }, shadows.lifted]}
     >
-      <Text className="font-body text-caption text-paper-soft">Summary</Text>
+      <SummaryLabel color={colors.paperSoft} className="text-paper-soft" />
       <View accessibilityLiveRegion="polite" accessibilityState={{ busy: writing }}>
-        {writing ? (
+        {showWriting ? (
           <View className="mt-sm min-h-24 gap-md">
             <View className="flex-row items-center gap-sm">
               <BreathingDot size={18} />
@@ -94,6 +110,9 @@ function SummaryCard({ data, pending, gaveUp }: { data?: ApiInsights; pending: b
             <View className="h-3 w-full rounded-pill bg-paper-line" />
             <View className="h-3 w-3/5 rounded-pill bg-paper-line" />
           </View>
+        ) : writing ? (
+          // Still loading, but only just: hold the space, so the card doesn't jump when the words arrive
+          <View className="mt-sm min-h-24" />
         ) : (
           <FadeIn trigger={sentence ?? ""}>
             <Text className="mt-sm font-body text-lead text-paper">{sentence}</Text>
@@ -102,11 +121,13 @@ function SummaryCard({ data, pending, gaveUp }: { data?: ApiInsights; pending: b
       </View>
 
       {data && (
-        <View className="mt-lg flex-row gap-md border-t border-paper-line pt-lg">
-          <Stat value={String(data.totals.sessions)} label={data.totals.sessions === 1 ? "session" : "sessions"} />
-          <Stat value={hoursNumber(data.totals.hoursWithClients)} label={`${data.totals.hoursWithClients === 1 ? "hour" : "hours"} with clients`} />
-          <Stat value={String(data.totals.restDays)} label={data.totals.restDays === 1 ? "rest day" : "rest days"} />
-        </View>
+        <FadeIn trigger="totals">
+          <View className="mt-lg flex-row gap-md border-t border-paper-line pt-lg">
+            <Stat value={String(data.totals.sessions)} label={data.totals.sessions === 1 ? "session" : "sessions"} />
+            <Stat value={hoursNumber(data.totals.hoursWithClients)} label={`${data.totals.hoursWithClients === 1 ? "hour" : "hours"} with clients`} />
+            <Stat value={String(data.totals.restDays)} label={data.totals.restDays === 1 ? "rest day" : "rest days"} />
+          </View>
+        </FadeIn>
       )}
     </LinearGradient>
   );

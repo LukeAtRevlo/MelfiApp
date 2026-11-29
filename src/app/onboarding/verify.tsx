@@ -54,7 +54,11 @@ export default function Verify() {
         router.push({ pathname: "/onboarding/your-name", params: { method: "email" } });
         return;
       }
-      if (signUp.status !== "complete") return setError(describeAuthError(undefined));
+      if (signUp.status !== "complete") {
+        // Clerk wants something else first (set in the Clerk dashboard); the log says what
+        const { status, missingFields, unverifiedFields } = signUp;
+        return setError(describeAuthError({ status, missingFields, unverifiedFields }));
+      }
       await signUp.finalize();
     } else {
       const { error: verifyError } = await signIn.emailCode.verifyCode({ code });

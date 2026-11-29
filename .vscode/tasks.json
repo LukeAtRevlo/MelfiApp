@@ -1,0 +1,29 @@
+{
+  // Terminal → Run Task… → "melfi: seed test user". See scripts/seed-test-user.mjs.
+  "version": "2.0.0",
+  "tasks": [
+    {
+      "label": "melfi: seed test user",
+      "type": "shell",
+      "command": "node",
+      "args": ["scripts/seed-test-user.mjs", "${input:seedEmail}", "${input:seedApi}"],
+      "options": { "cwd": "${workspaceFolder}" },
+      "problemMatcher": [],
+      "presentation": { "reveal": "always", "focus": true, "panel": "dedicated" }
+    }
+  ],
+  "inputs": [
+    {
+      "id": "seedEmail",
+      "type": "promptString",
+      "description": "Email of the TEST account to fill (it must already have signed up in the app)"
+    },
+    {
+      "id": "seedApi",
+      "type": "pickString",
+      "description": "Which backend?",
+      "options": ["https://melfi-production-ff58.up.railway.app", "http://localhost:8080"],
+      "default": "https://melfi-production-ff58.up.railway.app"
+    }
+  ]
+}

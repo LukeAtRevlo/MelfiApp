@@ -75,7 +75,9 @@ function HoursView() {
   const weekMinutes = days.reduce((sum, slots) => sum + totalMinutes(slots), 0);
   const workingDays = days.filter((slots) => slots.length > 0).length;
   const weekSessions = days.reduce(
-    (sum, slots) => sum + Math.min(sessionsThatFit(slots, usualSessionLength(schedule), bufferMinutes), dailyCapacity),
+    // Kept to the daily limit, if there is one
+    (sum, slots) =>
+      sum + Math.min(sessionsThatFit(slots, usualSessionLength(schedule), bufferMinutes), dailyCapacity ?? Infinity),
     0,
   );
   const blocking = connections.filter((c) => c.blockAvailability);
@@ -92,7 +94,12 @@ function HoursView() {
       <CalendarPrompt className="mb-xl" />
 
       <View className="flex-row gap-md">
-        <StatTile label="Daily limit" value={String(dailyCapacity)} unit="a day" onPress={() => router.push("/daily-limit")} />
+        <StatTile
+          label="Daily limit"
+          value={dailyCapacity === null ? "None" : String(dailyCapacity)}
+          unit={dailyCapacity === null ? "" : "a day"}
+          onPress={() => router.push("/daily-limit")}
+        />
         <StatTile
           label="Buffer"
           value={bufferMinutes === 0 ? "None" : String(bufferMinutes)}

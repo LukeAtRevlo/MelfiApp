@@ -43,7 +43,21 @@
       ],
       "@clerk/expo",
       "expo-secure-store",
-      "expo-web-browser"
+      "expo-web-browser",
+      [
+        "expo-contacts",
+        {
+          "contactsPermission": "melfi only reads the person you choose, to fill in a new client's details."
+        }
+      ],
+      [
+        "expo-image-picker",
+        {
+          "photosPermission": "melfi uses your photos so you can choose a profile picture.",
+          "cameraPermission": false,
+          "microphonePermission": false
+        }
+      ]
     ],
     "extra": {
       "router": {},

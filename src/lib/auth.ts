@@ -103,7 +103,8 @@ export function useAccountOnboarded() {
   const setOnboarded = useCallback(
     async (value: boolean) => {
       if (!user) return;
-      await user.update({ unsafeMetadata: { ...user.unsafeMetadata, onboarded: value } });
+      // Merges into what's there, so anything else kept on the account stays as it is
+      await user.updateMetadata({ unsafeMetadata: { onboarded: value } });
     },
     [user],
   );

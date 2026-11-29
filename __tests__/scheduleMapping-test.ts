@@ -75,11 +75,11 @@ describe("schedule settings", () => {
     minimumNoticeHours: 4,
   } as ApiSchedule;
 
-  it("reads minimum notice, and plans with a limit when the server has none", () => {
-    expect(settingsFromApi(server, 4)).toEqual({
+  it("reads minimum notice, and keeps no daily limit as no limit", () => {
+    expect(settingsFromApi(server)).toEqual({
       timeZone: "Europe/London",
       bufferMinutes: 10,
-      dailyCapacity: 4,
+      dailyCapacity: null,
       cancellationHours: 48,
       minimumNoticeHours: 4,
     });
@@ -87,10 +87,10 @@ describe("schedule settings", () => {
 
   it("uses 24 hours' notice when the server doesn't send it yet", () => {
     const { minimumNoticeHours: _, ...older } = server;
-    expect(settingsFromApi(older as ApiSchedule, 4).minimumNoticeHours).toBe(24);
+    expect(settingsFromApi(older as ApiSchedule).minimumNoticeHours).toBe(24);
   });
 
   it("sends minimum notice back", () => {
-    expect(settingsToApi(settingsFromApi(server, 5)).minimumNoticeHours).toBe(4);
+    expect(settingsToApi(settingsFromApi(server)).minimumNoticeHours).toBe(4);
   });
 });

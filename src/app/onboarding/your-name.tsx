@@ -35,7 +35,11 @@ export default function YourName() {
     setError(undefined);
     const { error: updateError } = await signUp.update({ firstName: first, lastName: last });
     if (updateError) return setError(describeAuthError(updateError));
-    if (signUp.status !== "complete") return setError(describeAuthError(undefined));
+    if (signUp.status !== "complete") {
+      // Clerk wants something else first (set in the Clerk dashboard); the log says what
+      const { status, missingFields, unverifiedFields } = signUp;
+      return setError(describeAuthError({ status, missingFields, unverifiedFields }));
+    }
     await signUp.finalize();
     continueAfterSignIn(method);
   };

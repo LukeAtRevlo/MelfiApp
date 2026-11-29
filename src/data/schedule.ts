@@ -21,7 +21,8 @@ export type WeeklySchedule = {
   days: TimeSlot[][];
   /** One-off changes by date ("YYYY-MM-DD"), used instead of that weekday's usual hours; [] is a day off */
   overrides: Record<string, TimeSlot[]>;
-  dailyCapacity: number;
+  /** The most sessions wanted in a day, or null for no limit */
+  dailyCapacity: number | null;
   bufferMinutes: number;
   /** What clients can book. The first is the usual session, used to plan how many fit in a day. */
   sessionTypes: SessionType[];
@@ -43,8 +44,9 @@ export const DAY_END = 22 * 60;
 const TIME_STEP = 15;
 
 export const CAPACITY_RANGE = { min: 1, max: 12 };
+/** What a new account starts with, and what switching the limit back on suggests */
+export const DEFAULT_DAILY_LIMIT = 4;
 export const BUFFER_OPTIONS = [0, 10, 15, 20, 30];
-export const SESSION_LENGTH_OPTIONS = [30, 45, 50, 60, 75, 90, 120];
 export const CANCELLATION_OPTIONS = [0, 12, 24, 48, 72];
 export const MINIMUM_NOTICE_OPTIONS = [0, 2, 4, 12, 24, 48, 72];
 
@@ -55,7 +57,7 @@ export const DEFAULT_DAY: TimeSlot[] = [hours(9, 12), hours(13, 17)];
 export const defaultSchedule: WeeklySchedule = {
   days: [DEFAULT_DAY, DEFAULT_DAY, DEFAULT_DAY, DEFAULT_DAY, [hours(9, 13)], [], []],
   overrides: {},
-  dailyCapacity: 4,
+  dailyCapacity: DEFAULT_DAILY_LIMIT,
   bufferMinutes: 15,
   sessionTypes: [{ id: "session", name: "Session", minutes: 50 }],
   places: [],

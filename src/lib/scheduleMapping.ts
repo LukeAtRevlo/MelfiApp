@@ -96,13 +96,13 @@ export type ScheduleSettings = Pick<
 const minimumNoticeOf = (schedule: ApiSchedule) => schedule.minimumNoticeHours ?? defaultSchedule.minimumNoticeHours;
 
 /**
- * The server's settings in the app's terms. "No limit" (null) becomes `fallbackLimit`: the app always plans
- * with a daily limit, and saves it on the next sync.
+ * The server's settings in the app's terms. A daily limit of null means no limit, which therapists can
+ * choose; new accounts start with one (see firstSettings in the schedule state).
  */
-export const settingsFromApi = (schedule: ApiSchedule, fallbackLimit: number): ScheduleSettings => ({
+export const settingsFromApi = (schedule: ApiSchedule): ScheduleSettings => ({
   timeZone: schedule.timeZone,
   bufferMinutes: schedule.bufferMinutes,
-  dailyCapacity: schedule.dailySessionLimit ?? fallbackLimit,
+  dailyCapacity: schedule.dailySessionLimit,
   cancellationHours: schedule.cancellationNoticeHours,
   minimumNoticeHours: minimumNoticeOf(schedule),
 });

@@ -23,7 +23,7 @@ export default function WorkingHours() {
 
   return (
     <OnboardingScreen
-      step={4}
+      step={5}
       title={
         <>
           When do you <Emphasis>work</Emphasis>?

@@ -15,12 +15,10 @@ import { Alert, Linking, ScrollView, Text, View } from "react-native";
 
 import { ApiError, useApi } from "@/api/client";
 import { deleteMe } from "@/api/me";
-import { Button } from "@/components/Button";
 import { ListRow } from "@/components/ListRow";
 import { useToast } from "@/components/Toast";
 import { ToggleRow } from "@/components/ToggleRow";
 import { CALENDAR_SYNC_ENABLED } from "@/lib/features";
-import { useAccountOnboarded } from "@/lib/auth";
 import { PRIVACY_URL, SUPPORT_EMAIL, SUPPORT_MAILTO, TERMS_URL } from "@/lib/links";
 import { clearSavedData } from "@/lib/storage";
 import { describeConnected, useCalendars } from "@/state/calendars";
@@ -99,7 +97,6 @@ export default function SettingsScreen() {
   const { manage, restore, source: subscriptionSource, details: subscriptionDetails } = useSubscription();
   const showToast = useToast();
   const { user } = useUser();
-  const { setOnboarded } = useAccountOnboarded();
   const email = user?.primaryEmailAddress?.emailAddress;
 
   return (
@@ -210,17 +207,6 @@ export default function SettingsScreen() {
           last
         />
       </View>
-
-      {/* Development builds only: replay the first-run walkthrough without reinstalling */}
-      {__DEV__ && (
-        <View className="mt-xxl">
-          <Text className="mb-md font-body text-caption uppercase tracking-wider text-ink-faint">For testing</Text>
-          <Button label="Show the walkthrough again" variant="quiet" onPress={() => {
-              updateProfile({ onboarded: false });
-              setOnboarded(false).catch(() => {});
-            }} />
-        </View>
-      )}
     </ScrollView>
   );
 }

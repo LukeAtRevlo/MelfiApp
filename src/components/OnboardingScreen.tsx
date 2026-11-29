@@ -8,8 +8,8 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { colors, motion, space } from "@/theme";
 import { CALENDAR_SYNC_ENABLED } from "@/lib/features";
 
-/** Steps with a progress bar: account, name, hours, capacity, calendar */
-const ONBOARDING_STEPS = CALENDAR_SYNC_ENABLED ? 6 : 5;
+/** Steps with a progress bar: name, profession, places, sessions, hours, capacity, and calendar once built */
+const ONBOARDING_STEPS = CALENDAR_SYNC_ENABLED ? 7 : 6;
 
 type OnboardingScreenProps = {
   /** 1-based step for the progress bar; omit on the welcome and done screens */
@@ -37,11 +37,13 @@ const rise = (order: number) =>
 /** One step of the sign-up walkthrough: progress, a Lora question, a short lead, the answer, and actions. */
 export function OnboardingScreen({ step, hero, title, lead, children, footer, canGoBack = true }: OnboardingScreenProps) {
   const insets = useSafeAreaInsets();
+  // After signing in or subscribing, the walkthrough's history starts afresh, so there may be nothing behind
+  const showBack = canGoBack && router.canGoBack();
 
   return (
     <KeyboardAvoidingView behavior={Platform.OS === "ios" ? "padding" : undefined} className="flex-1 bg-paper">
       <View className="min-h-11 flex-row items-center gap-md px-lg" style={{ marginTop: insets.top + space.sm }}>
-        {canGoBack ? (
+        {showBack ? (
           <Pressable
             onPress={() => router.back()}
             accessibilityRole="button"
@@ -77,7 +79,8 @@ export function OnboardingScreen({ step, hero, title, lead, children, footer, ca
           </Animated.View>
         )}
         <Animated.View entering={rise(0)}>
-          <Text accessibilityRole="header" className="font-display text-heading text-ink">
+          {/* pb-sm: room for descenders, like the tails of an italic Lora "f" or "y", so the lead doesn't cover them */}
+          <Text accessibilityRole="header" className="font-display text-heading text-ink pb-sm">
             {title}
           </Text>
         </Animated.View>

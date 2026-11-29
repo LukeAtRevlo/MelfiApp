@@ -130,31 +130,63 @@ async function request<T>(
     clearTimeout(timer);
   }
 
-  const text = await response.text();
+  return finish<T>(method, path, response.status, await response.text(), expected);
+}
+
+/** The answer's JSON, or an ApiError for a failure (also telling paywall listeners about a 402) */
+function finish<T>(method: string, path: string, status: number, text: string, expected: readonly number[]): T {
   const data = text ? safeParse(text) : undefined;
 
-  if (!response.ok) {
+  if (status < 200 || status >= 300) {
     const field = (name: string) =>
       data && typeof data === "object" && name in data
         ? String((data as Record<string, unknown>)[name])
         : undefined;
     const code = field("code");
     const error = new ApiError(
-      response.status,
-      friendlyMessage(response.status, code),
+      status,
+      friendlyMessage(status, code),
       code,
       field("message"),
     );
-    if (__DEV__ && !expected.includes(response.status))
+    if (__DEV__ && !expected.includes(status))
       console.warn(
-        `[api] ${method} ${path} → ${response.status}`,
+        `[api] ${method} ${path} → ${status}`,
         error.detail ?? "",
       );
-    if (response.status === 402)
+    if (status === 402)
       paymentRequiredListeners.forEach((listener) => listener());
     throw error;
   }
   return data as T;
+}
+
+/** Uploads can take longer than other requests on a slow connection */
+const UPLOAD_TIMEOUT_MS = 60_000;
+
+/**
+ * A file upload: multipart form data whose files are React Native's { uri, name, type }. Sent with
+ * XMLHttpRequest, because Expo's fetch only accepts Blob-like files in FormData; React Native's own
+ * networking reads the file from `uri` itself. Answers and errors are handled like any other request.
+ */
+async function upload<T>(getToken: GetToken, path: string, form: FormData): Promise<T> {
+  const token = await getToken();
+  const { status, text } = await new Promise<{ status: number; text: string }>((resolve, reject) => {
+    const xhr = new XMLHttpRequest();
+    xhr.open("POST", `${BASE_URL}${path}`);
+    xhr.setRequestHeader("Accept", "application/json");
+    if (token) xhr.setRequestHeader("Authorization", `Bearer ${token}`);
+    xhr.timeout = UPLOAD_TIMEOUT_MS;
+    xhr.onload = () => resolve({ status: xhr.status, text: xhr.responseText ?? "" });
+    const unreachable = (reason: string) => () => {
+      if (__DEV__) console.warn(`[api] POST ${path} couldn't reach ${BASE_URL}: ${reason}`);
+      reject(new ApiError(0, friendlyMessage(0)));
+    };
+    xhr.onerror = unreachable("network error");
+    xhr.ontimeout = unreachable(`no answer within ${UPLOAD_TIMEOUT_MS / 1000}s`);
+    xhr.send(form);
+  });
+  return finish<T>("POST", path, status, text, []);
 }
 
 function safeParse(text: string): unknown {
@@ -174,6 +206,8 @@ export type ApiClient = {
   patch: <T>(path: string, body: unknown) => Promise<T>;
   put: <T>(path: string, body: unknown) => Promise<T>;
   delete: <T = void>(path: string) => Promise<T>;
+  /** POSTs multipart form data with files as { uri, name, type }, e.g. a profile photo */
+  upload: <T>(path: string, form: FormData) => Promise<T>;
 };
 
 /**
@@ -197,6 +231,7 @@ export function useApi(): ApiClient {
       patch: (path, body) => request(token, "PATCH", path, body),
       put: (path, body) => request(token, "PUT", path, body),
       delete: (path) => request(token, "DELETE", path),
+      upload: (path, form) => upload(token, path, form),
     };
   }, []);
 }

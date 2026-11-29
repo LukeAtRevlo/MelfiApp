@@ -5,8 +5,8 @@ import { Button } from "@/components/Button";
 import { CALENDAR_SYNC_ENABLED } from "@/lib/features";
 import { Emphasis } from "@/components/Emphasis";
 import { OnboardingScreen } from "@/components/OnboardingScreen";
-import { Stepper } from "@/components/Stepper";
-import { BUFFER_OPTIONS, CAPACITY_RANGE } from "@/data/schedule";
+import { DailyLimitControl } from "@/components/DailyLimitControl";
+import { BUFFER_OPTIONS } from "@/data/schedule";
 import { useSchedule } from "@/state/schedule";
 
 export default function Capacity() {
@@ -14,7 +14,7 @@ export default function Capacity() {
 
   return (
     <OnboardingScreen
-      step={5}
+      step={6}
       title={
         <>
           Protect your <Emphasis>capacity</Emphasis>.
@@ -29,17 +29,10 @@ export default function Capacity() {
         />
       }
     >
-      <Text className="font-body text-caption text-ink-faint">Daily limit</Text>
-      <View className="mt-md items-center">
-        <Stepper
-          value={schedule.dailyCapacity}
-          min={CAPACITY_RANGE.min}
-          max={CAPACITY_RANGE.max}
-          unit="sessions a day"
-          onChange={(value) => updateSchedule((current) => ({ ...current, dailyCapacity: value }))}
-        />
-        <Text className="mt-sm font-body text-caption text-ink-faint">sessions a day</Text>
-      </View>
+      <DailyLimitControl
+        value={schedule.dailyCapacity}
+        onChange={(limit) => updateSchedule((current) => ({ ...current, dailyCapacity: limit }))}
+      />
 
       <Text className="mt-xxl font-body text-caption text-ink-faint">Buffer between sessions</Text>
       <View accessibilityRole="radiogroup" className="mt-md flex-row gap-xs">
