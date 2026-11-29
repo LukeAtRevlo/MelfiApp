@@ -10,7 +10,7 @@ import { getSubscription, type ApiSubscription } from "@/api/billing";
 import { accountReady, getMe, type MeAccess } from "@/api/me";
 
 /** The entitlement that unlocks melfi, as set up in RevenueCat and checked by the backend */
-const ENTITLEMENT = "pro";
+const ENTITLEMENT = "melfi_individual";
 
 /** After buying: ask the backend every 2 seconds, for up to 30, until RevenueCat has told it */
 const POLL_EVERY_MS = 2000;
@@ -140,7 +140,7 @@ const SubscriptionContext = createContext<SubscriptionContextValue | null>(null)
  * Whether the signed-in therapist has melfi (a free trial or a subscription). Purchases are linked to their
  * **melfi id** (from GET /me), as the backend expects, so RevenueCat's webhooks reach the right account.
  * Access is granted when the backend (`access` on GET /me, the answer the server enforces) **or** RevenueCat
- * on the phone (entitlement `pro`, instant after buying, works offline) says so. A 402 from any request means
+ * on the phone (entitlement `melfi_individual`, instant after buying, works offline) says so. A 402 from any request means
  * the server says no, so it's asked again and the paywall takes over.
  */
 export function SubscriptionProvider({ children }: { children: ReactNode }) {
