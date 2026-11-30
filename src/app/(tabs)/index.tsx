@@ -1,5 +1,5 @@
 import { router } from "expo-router";
-import { CalendarSearch, ChevronLeft, ChevronRight, Clock, Settings } from "lucide-react-native";
+import { Bell, CalendarSearch, ChevronLeft, ChevronRight, Clock, Settings } from "lucide-react-native";
 import { useCallback, useEffect, useState } from "react";
 import { Pressable, RefreshControl, ScrollView, Text, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
@@ -11,7 +11,7 @@ import { GettingStarted } from "@/components/GettingStarted";
 import { NextSessionCard } from "@/components/NextSessionCard";
 import { useTabBarInset } from "@/components/FloatingTabBar";
 import { IconButton } from "@/components/IconButton";
-import { NeedsYouCard } from "@/components/NeedsYouCard";
+import { UpdatesCard } from "@/components/UpdatesCard";
 import { ScheduleNotice } from "@/components/ScheduleNotice";
 import { SegmentedControl } from "@/components/SegmentedControl";
 import { SessionsGate } from "@/components/SessionsGate";
@@ -24,7 +24,7 @@ import { describeHours, hoursForDate, isChanged } from "@/data/schedule";
 import { countByDate, sortByStartTime } from "@/data/sessions";
 import { addDays, fromDateKey, relativeDay, startOfWeek, toDateKey, weekDays } from "@/lib/dates";
 import { useCalendars } from "@/state/calendars";
-import { useInsights } from "@/state/insights";
+import { useUpdates } from "@/state/updates";
 import { usePullToRefresh } from "@/state/refresh";
 import { useSchedule } from "@/state/schedule";
 import { useSessions } from "@/state/sessions";
@@ -52,7 +52,7 @@ export default function TodayScreen() {
   const { schedule, loaded: scheduleLoaded } = useSchedule();
   const { dailyCapacity } = schedule;
   const { connections } = useCalendars();
-  const { needsYou } = useInsights();
+  const { unread } = useUpdates();
   const now = new Date();
   const today = toDateKey(now);
   const { viewDate: selectedDate, setViewDate: setSelectedDate } = useViewDate();
@@ -134,8 +134,19 @@ export default function TodayScreen() {
         </Pressable>
         <View className="flex-row gap-sm">
           <IconButton icon={CalendarSearch} label="Go to a date" onPress={() => router.push("/go-to-date")} />
+          <IconButton
+            icon={Bell}
+            label={unread > 0 ? `Updates, ${unread} new` : "Updates"}
+            badge={unread}
+            onPress={() => router.push("/updates")}
+          />
           <IconButton icon={Settings} label="Settings" onPress={() => router.push("/settings")} />
         </View>
+      </View>
+
+      {/* APP-26: "12 updates · 2 need you", opening Updates. Hidden when nothing's new or needs you */}
+      <View className="mt-lg px-xl">
+        <UpdatesCard />
       </View>
 
       <View className="mt-lg px-xl">
@@ -165,12 +176,6 @@ export default function TodayScreen() {
             </View>
             <IconButton icon={ChevronRight} label="Next week" onPress={() => setSelectedDate(toDateKey(addDays(selectedDay, 7)))} />
           </View>
-
-          {needsYou.length > 0 && (
-            <View className="mt-xxl px-xl">
-              <NeedsYouCard entries={needsYou} />
-            </View>
-          )}
 
           {/* Slides in from the side the week moved towards; the days then follow one by one */}
           <FadeIn trigger={weekKey} direction={dateMove.direction} style={{ marginTop: space.xxl, paddingHorizontal: space.xl }}>
@@ -210,13 +215,6 @@ export default function TodayScreen() {
               onSelect={setSelectedDate}
             />
           </View>
-          {/* APP-01: "2 things need you", opening Insights. Hidden when nothing does */}
-          {needsYou.length > 0 && (
-            <View className="mt-xxl px-xl">
-              <NeedsYouCard entries={needsYou} />
-            </View>
-          )}
-
           {/* New accounts: add a client, then book. Hides itself once both are done */}
           <GettingStarted />
 

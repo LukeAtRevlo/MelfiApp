@@ -53,6 +53,8 @@ export type ApiRecentItem = {
   clientId: string;
   sessionId: string | null;
   bookingLinkId: string | null;
+  /** UTC: when that session is (bookings and reminders); null for a link that ended unused */
+  sessionStartDateTime?: string | null;
 };
 
 export type ApiInsights = {

@@ -26,6 +26,7 @@ import { ProfileProvider, useProfile } from "@/state/profile";
 import { ScheduleProvider, useSchedule } from "@/state/schedule";
 import { SessionsProvider } from "@/state/sessions";
 import { SubscriptionProvider, useSubscription } from "@/state/subscription";
+import { UpdatesProvider } from "@/state/updates";
 import { ViewDateProvider } from "@/state/viewDate";
 import { colors, fonts, fontSizes, radii } from "@/theme";
 
@@ -133,6 +134,7 @@ function AppStack() {
         <Stack.Screen name="(tabs)" options={{ headerShown: false, animation: motion("fade") }} />
 
         <Stack.Screen name="settings/index" options={{ title: "Settings" }} />
+        <Stack.Screen name="updates" options={{ title: "Updates" }} />
         <Stack.Screen name="settings/calendars" options={{ title: "Calendars" }} />
         <Stack.Screen name="settings/profile" options={{ title: "Profile" }} />
 
@@ -200,10 +202,12 @@ export default function RootLayout() {
                 <SessionsProvider>
                   <ViewDateProvider>
                     <InsightsProvider>
-                      <ToastProvider>
-                        <AppStack />
-                        <StatusBar style="dark" />
-                      </ToastProvider>
+                      <UpdatesProvider>
+                        <ToastProvider>
+                          <AppStack />
+                          <StatusBar style="dark" />
+                        </ToastProvider>
+                      </UpdatesProvider>
                     </InsightsProvider>
                   </ViewDateProvider>
                 </SessionsProvider>
