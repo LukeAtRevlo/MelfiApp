@@ -123,9 +123,11 @@ export default function TodayScreen() {
   return (
     <ScrollView
       className="flex-1 bg-paper"
+      // Starts below the status bar, so the pull-to-refresh spinner appears there and not under the notch
+      style={{ marginTop: insets.top }}
       refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor={colors.ink} />}
       contentContainerStyle={{
-        paddingTop: insets.top + space.lg,
+        paddingTop: space.lg,
         paddingBottom: tabBarInset,
       }}
     >

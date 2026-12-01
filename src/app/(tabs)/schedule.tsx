@@ -293,7 +293,9 @@ export default function ScheduleScreen() {
   return (
     <ScrollView
       className="flex-1 bg-paper"
-      contentContainerStyle={{ paddingTop: insets.top + space.lg, paddingBottom: tabBarInset }}
+      // Starts below the status bar, like the other tabs, so content doesn't scroll under the notch
+      style={{ marginTop: insets.top }}
+      contentContainerStyle={{ paddingTop: space.lg, paddingBottom: tabBarInset }}
     >
       <View className="px-xl">
         <Text className="font-body text-caption uppercase tracking-wider text-ink-faint">Schedule</Text>

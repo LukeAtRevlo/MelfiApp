@@ -71,8 +71,10 @@ export default function ClientsScreen() {
     <View className="flex-1 bg-paper">
       <ScrollView
         keyboardShouldPersistTaps="handled"
+        // Starts below the status bar, so the pull-to-refresh spinner appears there and not under the notch
+        style={{ marginTop: insets.top }}
         refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor={colors.ink} />}
-        contentContainerStyle={{ paddingTop: insets.top + space.lg, paddingBottom: tabBarInset }}
+        contentContainerStyle={{ paddingTop: space.lg, paddingBottom: tabBarInset }}
       >
         <View className="flex-row items-center justify-between gap-md px-xl">
           <View className="flex-1">

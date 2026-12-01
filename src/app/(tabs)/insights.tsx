@@ -282,8 +282,10 @@ export default function InsightsScreen() {
   return (
     <ScrollView
       className="flex-1 bg-paper"
+      // Starts below the status bar, so the pull-to-refresh spinner appears there and not under the notch
+      style={{ marginTop: insets.top }}
       refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor={colors.ink} />}
-      contentContainerStyle={{ paddingTop: insets.top + space.lg, paddingBottom: tabBarInset, paddingHorizontal: space.xl }}
+      contentContainerStyle={{ paddingTop: space.lg, paddingBottom: tabBarInset, paddingHorizontal: space.xl }}
     >
       <Text className="font-body text-caption uppercase tracking-wider text-ink-faint">{label}</Text>
       <Text accessibilityRole="header" className="mt-xs font-display text-heading text-ink">
