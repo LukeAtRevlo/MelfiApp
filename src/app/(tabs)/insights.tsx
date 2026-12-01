@@ -52,13 +52,6 @@ const whenWords = (iso: string) => {
   return `${describeDay(toDateKey(at))} at ${formatTime(at.getHours() * 60 + at.getMinutes())}`;
 };
 
-const plural = (count: number, word: string) => `${count} ${word}${count === 1 ? "" : "s"}`;
-
-/** Used when the AI took too long: plain words from the totals, never a blank card */
-const sentenceFromTotals = ({ totals }: ApiInsights) =>
-  totals.sessions === 0
-    ? "Nothing booked yet."
-    : `${plural(totals.sessions, "session")} across ${plural(totals.daysWorked, "day")}.`;
 
 const PHONE_ICONS: Record<NotificationKind, LucideIcon> = {
   payment: CreditCard,
@@ -169,7 +162,9 @@ function SummaryCard({
   gaveUp: boolean;
   onRate: (rating: SummaryRating | null, reason?: RatingReason | null) => void;
 }) {
-  const sentence = data ? (data.summary.text ?? (gaveUp ? sentenceFromTotals(data) : undefined)) : undefined;
+  // The AI took too long: melfi's own sentence for the same totals, written by the backend
+  // (InsightSentences), so the wording lives in one place. Never a blank card
+  const sentence = data ? (data.summary.text ?? (gaveUp ? (data.summary.fallback ?? undefined) : undefined)) : undefined;
   const writing = !data || (pending && !sentence);
   // "Looking over your diary…" only when it takes a moment, and then for at least a breath (no flicker)
   const showWriting = useCalmLoading(writing);

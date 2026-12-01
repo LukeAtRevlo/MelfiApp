@@ -37,6 +37,8 @@ export type ApiInsightSummary = {
   /** This therapist's thumbs up or down on it, if any */
   rating?: SummaryRating | null;
   ratingReason?: RatingReason | null;
+  /** On AI summaries (PENDING too): melfi's own sentence for the same totals, to show if the AI's is slow */
+  fallback?: string | null;
 };
 
 export type SummaryRating = "UP" | "DOWN";
