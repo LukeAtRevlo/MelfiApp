@@ -9,7 +9,8 @@ import { useInsights } from "@/state/insights";
 import { colors, motion } from "@/theme";
 
 export default function TabLayout() {
-  // Tabs cross-fade natively, so the new tab never flashes in before fading (DESIGN.md: pages and tabs)
+  // Tabs shift a little towards the side you're going as they fade in, with the tab bar's highlight
+  // sliding the same way, so tabs feel like neighbours. Reduce Motion: they just switch
   const reduceMotion = useReducedMotion();
   // A small dot on Insights when something needs the therapist
   const { needsYouCount } = useInsights();
@@ -25,7 +26,7 @@ export default function TabLayout() {
       screenOptions={{
         headerShown: false,
         sceneStyle: { backgroundColor: colors.paper },
-        animation: reduceMotion ? "none" : "fade",
+        animation: reduceMotion ? "none" : "shift",
         transitionSpec: {
           animation: "timing",
           config: { duration: motion.duration.ui, easing: Easing.bezier(...motion.easeOut) },

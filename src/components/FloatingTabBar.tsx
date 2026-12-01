@@ -1,12 +1,16 @@
 import type { Tabs } from "expo-router";
 import { Plus } from "lucide-react-native";
-import type { ComponentProps } from "react";
+import { useEffect, useState, type ComponentProps } from "react";
 import { Pressable, Text, View } from "react-native";
+import Animated, { Easing, useAnimatedStyle, useReducedMotion, useSharedValue, withTiming } from "react-native-reanimated";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { BrandDot } from "@/components/BrandDot";
 import { press, tick } from "@/lib/haptics";
-import { colors, maxTextScale, shadows, space } from "@/theme";
+import { colors, maxTextScale, motion, radii, shadows, space } from "@/theme";
+
+/** Quick enough that the label colour change keeps up with the highlight arriving */
+const HIGHLIGHT_MS = 240;
 
 type TabBarProps = Parameters<NonNullable<ComponentProps<typeof Tabs>["tabBar"]>>[0] & {
   /** The yellow plus button beside the tabs */
@@ -29,13 +33,37 @@ export function useTabBarInset() {
  * The active tab flips to ink.
  */
 export function FloatingTabBar({ state, descriptors, navigation, insets, onNewSession }: TabBarProps) {
+  // The ink highlight slides from tab to tab (Reduce Motion: it just moves)
+  const reduceMotion = useReducedMotion();
+  const [rowWidth, setRowWidth] = useState(0);
+  const tabWidth = rowWidth / state.routes.length;
+  const highlightX = useSharedValue(0);
+  useEffect(() => {
+    const target = state.index * tabWidth;
+    highlightX.value =
+      reduceMotion || !tabWidth
+        ? target
+        : withTiming(target, { duration: HIGHLIGHT_MS, easing: Easing.bezier(...motion.easeOut) });
+  }, [state.index, tabWidth, reduceMotion, highlightX]);
+  const highlight = useAnimatedStyle(() => ({ transform: [{ translateX: highlightX.value }] }));
+
   return (
     <View
       pointerEvents="box-none"
       className="absolute left-0 right-0 flex-row items-center gap-sm px-xl"
       style={{ bottom: bottomOffset(insets.bottom) }}
     >
-      <View className="flex-1 flex-row rounded-pill bg-white p-xs" style={shadows.floating}>
+      <View className="flex-1 rounded-pill bg-white p-xs" style={shadows.floating}>
+        <View className="flex-row" onLayout={(e) => setRowWidth(e.nativeEvent.layout.width)}>
+        {tabWidth > 0 && (
+          <Animated.View
+            pointerEvents="none"
+            style={[
+              { position: "absolute", top: 0, bottom: 0, left: 0, width: tabWidth, borderRadius: radii.pill, backgroundColor: colors.ink },
+              highlight,
+            ]}
+          />
+        )}
         {state.routes.map((route, index) => {
           const { options } = descriptors[route.key];
           const focused = state.index === index;
@@ -59,7 +87,8 @@ export function FloatingTabBar({ state, descriptors, navigation, insets, onNewSe
               accessibilityRole="tab"
               accessibilityState={{ selected: focused }}
               accessibilityLabel={spokenLabel}
-              className={`h-14 flex-1 items-center justify-center rounded-pill ${focused ? "bg-ink" : ""}`}
+              // Until the bar has been measured, the active tab draws its own ink, as before
+              className={`h-14 flex-1 items-center justify-center rounded-pill ${focused && !tabWidth ? "bg-ink" : ""}`}
             >
               {options.tabBarIcon?.({ focused, color: focused ? colors.paper : colors.inkMuted, size: 20 })}
               {!!badge && <BrandDot size={9} style={{ position: "absolute", top: 8, right: "28%" }} />}
@@ -72,6 +101,7 @@ export function FloatingTabBar({ state, descriptors, navigation, insets, onNewSe
             </Pressable>
           );
         })}
+        </View>
       </View>
 
       <Pressable
