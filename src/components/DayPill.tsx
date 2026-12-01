@@ -1,6 +1,9 @@
 import type { ReactNode } from "react";
 import { Pressable, Text, View } from "react-native";
 
+import { tick } from "@/lib/haptics";
+import { maxTextScale } from "@/theme";
+
 type DayPillProps = {
   /** Small letter on top, e.g. "M" */
   initial: string;
@@ -15,13 +18,18 @@ type DayPillProps = {
   footer?: ReactNode;
   /** Faded and not tappable, e.g. a day that has passed */
   disabled?: boolean;
+  /** A day off: the date fades to faint grey (still tappable) */
+  muted?: boolean;
 };
 
 /** One day in a Monday–Sunday strip. The selected day flips to ink. */
-export function DayPill({ initial, value, selected, highlighted, onPress, accessibilityLabel, footer, disabled }: DayPillProps) {
+export function DayPill({ initial, value, selected, highlighted, onPress, accessibilityLabel, footer, disabled, muted }: DayPillProps) {
   return (
     <Pressable
-      onPress={onPress}
+      onPress={() => {
+        if (!selected) tick();
+        onPress();
+      }}
       disabled={disabled}
       accessibilityRole="button"
       accessibilityState={{ selected, disabled }}
@@ -36,8 +44,12 @@ export function DayPill({ initial, value, selected, highlighted, onPress, access
           selected ? "bg-ink" : highlighted ? "bg-ink-line" : ""
         }`}
       >
-        <Text className={`font-body text-caption ${selected ? "text-paper-soft" : "text-ink-faint"}`}>{initial}</Text>
-        <Text className={`mt-xs font-body-bold text-body ${selected ? "text-paper" : "text-ink"}`}>{value}</Text>
+        <Text maxFontSizeMultiplier={maxTextScale} className={`font-body text-caption ${selected ? "text-paper-soft" : "text-ink-faint"}`}>
+          {initial}
+        </Text>
+        <Text maxFontSizeMultiplier={maxTextScale} className={`mt-xs font-body-bold text-body ${selected ? "text-paper" : muted ? "text-ink-faint" : "text-ink"}`}>
+          {value}
+        </Text>
       </View>
       {footer}
     </Pressable>

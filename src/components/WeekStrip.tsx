@@ -1,10 +1,11 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { FlatList, View, type NativeScrollEvent, type NativeSyntheticEvent } from "react-native";
+import { FlatList, Text, View, type NativeScrollEvent, type NativeSyntheticEvent } from "react-native";
 import { useReducedMotion } from "react-native-reanimated";
 
 import { CapacityBar } from "@/components/CapacityBar";
 import { DayPill } from "@/components/DayPill";
 import { addDays, fromDateKey, startOfWeek, toDateKey, weekDays } from "@/lib/dates";
+import { maxTextScale } from "@/theme";
 
 type WeekStripProps = {
   selectedDate: string;
@@ -16,6 +17,8 @@ type WeekStripProps = {
   onSelect: (date: string) => void;
   /** Start at this week and fade the days before today, e.g. when booking */
   futureOnly?: boolean;
+  /** Days with no working hours: faded, with "Off" instead of the bar (unless something's booked) */
+  isDayOff?: (date: string) => boolean;
 };
 
 /** How far the strip can be swiped from this week, in weeks */
@@ -41,8 +44,9 @@ function WeekRow(props: {
   capacity: number | null;
   onSelect: (date: string) => void;
   futureOnly?: boolean;
+  isDayOff?: (date: string) => boolean;
 }) {
-  const { days, selectedDate, today, sessionCounts, capacity, onSelect, futureOnly } = props;
+  const { days, selectedDate, today, sessionCounts, capacity, onSelect, futureOnly, isDayOff } = props;
   return (
     <View className="flex-row justify-between px-lg">
       {days.map((day) => {
@@ -50,6 +54,8 @@ function WeekRow(props: {
         const isToday = key === today;
         const count = sessionCounts[key] ?? 0;
         const fullDate = day.toLocaleDateString("en-GB", { weekday: "long", day: "numeric", month: "long" });
+        // Not working and nothing booked. A session booked on a day off still shows its bar
+        const off = count === 0 && !!isDayOff?.(key);
 
         return (
           <DayPill
@@ -60,8 +66,17 @@ function WeekRow(props: {
             highlighted={isToday}
             onPress={() => onSelect(key)}
             disabled={futureOnly && key < today}
-            accessibilityLabel={`${isToday ? "Today, " : ""}${fullDate}, ${describeCount(count, capacity)}`}
-            footer={<CapacityBar count={count} capacity={capacity} />}
+            accessibilityLabel={`${isToday ? "Today, " : ""}${fullDate}, ${off ? "day off" : describeCount(count, capacity)}`}
+            muted={off}
+            footer={
+              off ? (
+                <Text maxFontSizeMultiplier={maxTextScale} className="mt-xs font-body text-caption text-ink-faint">
+                  Off
+                </Text>
+              ) : (
+                <CapacityBar count={count} capacity={capacity} />
+              )
+            }
           />
         );
       })}
@@ -75,7 +90,7 @@ function WeekRow(props: {
  * When the selected date changes elsewhere (the Today button, Go to a date) the strip follows it.
  * Week indexes count from WEEKS_EACH_WAY weeks ago; `futureOnly` drops the weeks before this one.
  */
-export function WeekStrip({ selectedDate, today, countsForWeek, capacity, onSelect, futureOnly }: WeekStripProps) {
+export function WeekStrip({ selectedDate, today, countsForWeek, capacity, onSelect, futureOnly, isDayOff }: WeekStripProps) {
   const listRef = useRef<FlatList<number>>(null);
   const reduceMotion = useReducedMotion();
   const [width, setWidth] = useState(0);
@@ -118,7 +133,7 @@ export function WeekStrip({ selectedDate, today, countsForWeek, capacity, onSele
           getItemLayout={(_, position) => ({ length: width, offset: width * position, index: position })}
           initialNumToRender={1}
           windowSize={3}
-          extraData={[selectedDate, capacity, countsForWeek]}
+          extraData={[selectedDate, capacity, countsForWeek, isDayOff]}
           onMomentumScrollEnd={onSwipeEnd}
           renderItem={({ item: index }) => {
             const monday = mondayAt(index);
@@ -132,6 +147,7 @@ export function WeekStrip({ selectedDate, today, countsForWeek, capacity, onSele
                   capacity={capacity}
                   onSelect={onSelect}
                   futureOnly={futureOnly}
+                  isDayOff={isDayOff}
                 />
               </View>
             );

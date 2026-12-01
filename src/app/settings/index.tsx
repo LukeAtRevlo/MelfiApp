@@ -5,6 +5,7 @@ import {
   CreditCard,
   FileText,
   LifeBuoy,
+  Lock,
   LogOut,
   RotateCcw,
   ShieldCheck,
@@ -19,8 +20,10 @@ import { ListRow } from "@/components/ListRow";
 import { useToast } from "@/components/Toast";
 import { ToggleRow } from "@/components/ToggleRow";
 import { CALENDAR_SYNC_ENABLED } from "@/lib/features";
+import { confirmWithWarning } from "@/lib/haptics";
 import { PRIVACY_URL, SUPPORT_EMAIL, SUPPORT_MAILTO, TERMS_URL } from "@/lib/links";
 import { clearSavedData } from "@/lib/storage";
+import { useAppLock } from "@/state/appLock";
 import { describeConnected, useCalendars } from "@/state/calendars";
 import { useProfile } from "@/state/profile";
 import {
@@ -63,7 +66,7 @@ export default function SettingsScreen() {
   // Apple requires a way to delete the account in the app. Permanent, so asked once, plainly; a store
   // subscription has to be cancelled separately, which the stores ask apps to say
   const confirmDeleteAccount = () =>
-    Alert.alert(
+    confirmWithWarning(
       "Delete your melfi account?",
       "This permanently erases your account, your clients and all their sessions. It can't be undone.\n\n" +
         "If you subscribe through the App Store or Google Play, please cancel there too: deleting your account " +
@@ -98,6 +101,7 @@ export default function SettingsScreen() {
   const showToast = useToast();
   const { user } = useUser();
   const email = user?.primaryEmailAddress?.emailAddress;
+  const appLock = useAppLock();
 
   return (
     <ScrollView className="flex-1 bg-paper" contentContainerStyle={{ padding: space.xl }}>
@@ -107,7 +111,6 @@ export default function SettingsScreen() {
           title="Profile"
           subtitle={displayName || "Add your display name"}
           onPress={() => router.push("/settings/profile")}
-          last={!CALENDAR_SYNC_ENABLED}
         />
         {CALENDAR_SYNC_ENABLED && (
           <ListRow
@@ -115,9 +118,19 @@ export default function SettingsScreen() {
             title="Calendars"
             subtitle={connections.length ? `${describeConnected(connections)} · Synced` : "Not connected"}
             onPress={() => router.push("/settings/calendars")}
-            last
           />
         )}
+        <ListRow
+          leading={<Lock color={colors.inkMuted} size={20} strokeWidth={2} />}
+          title="App lock"
+          subtitle={
+            appLock.enabled
+              ? `On · ${appLock.lockAfterSeconds === 0 ? "locks straight away" : `after ${appLock.lockAfterSeconds / 60} minute${appLock.lockAfterSeconds === 60 ? "" : "s"}`}`
+              : "Off"
+          }
+          onPress={() => router.push("/settings/app-lock")}
+          last
+        />
       </View>
 
       <Text className="mb-md mt-xxl font-body text-caption uppercase tracking-wider text-ink-faint">Insights</Text>

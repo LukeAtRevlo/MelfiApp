@@ -16,9 +16,11 @@ import { useEffect, useRef, useState } from "react";
 import { Pressable, Text } from "react-native";
 import { useReducedMotion } from "react-native-reanimated";
 
+import { AppLockGate } from "@/components/AppLockGate";
 import { ToastProvider } from "@/components/Toast";
 import { useInApp } from "@/lib/auth";
 import { clearRetiredStorage, clearSavedData } from "@/lib/storage";
+import { AppLockProvider } from "@/state/appLock";
 import { CalendarsProvider, useCalendars } from "@/state/calendars";
 import { ClientsProvider } from "@/state/clients";
 import { InsightsProvider } from "@/state/insights";
@@ -31,6 +33,9 @@ import { ViewDateProvider } from "@/state/viewDate";
 import { colors, fonts, fontSizes, radii } from "@/theme";
 
 SplashScreen.preventAutoHideAsync();
+// The yellow splash (APP-22) fades into the app rather than cutting. iOS only: Android 12+ runs its own exit.
+// A fade isn't movement, so it stays with Reduce Motion on
+SplashScreen.setOptions({ duration: 400, fade: true });
 clearRetiredStorage();
 
 function clerkPublishableKey(): string {
@@ -137,6 +142,8 @@ function AppStack() {
         <Stack.Screen name="updates" options={{ title: "Updates" }} />
         <Stack.Screen name="settings/calendars" options={{ title: "Calendars" }} />
         <Stack.Screen name="settings/profile" options={{ title: "Profile" }} />
+        <Stack.Screen name="settings/app-lock" options={{ title: "App lock" }} />
+        <Stack.Screen name="app-lock-prompt" options={sheet} />
 
         <Stack.Screen name="day/[day]" options={sheet} />
         <Stack.Screen name="date/[date]" options={sheet} />
@@ -203,10 +210,14 @@ export default function RootLayout() {
                   <ViewDateProvider>
                     <InsightsProvider>
                       <UpdatesProvider>
-                        <ToastProvider>
-                          <AppStack />
-                          <StatusBar style="dark" />
-                        </ToastProvider>
+                        <AppLockProvider>
+                          <ToastProvider>
+                            <AppStack />
+                            {/* Above everything: the lock screen and the app switcher's cover */}
+                            <AppLockGate />
+                            <StatusBar style="dark" />
+                          </ToastProvider>
+                        </AppLockProvider>
                       </UpdatesProvider>
                     </InsightsProvider>
                   </ViewDateProvider>

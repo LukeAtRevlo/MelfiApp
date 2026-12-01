@@ -24,6 +24,7 @@ import { describeHours, hoursForDate, isChanged } from "@/data/schedule";
 import { countByDate, sortByStartTime } from "@/data/sessions";
 import { addDays, fromDateKey, relativeDay, startOfWeek, toDateKey, weekDays } from "@/lib/dates";
 import { useCalendars } from "@/state/calendars";
+import { useAppLock } from "@/state/appLock";
 import { useUpdates } from "@/state/updates";
 import { usePullToRefresh } from "@/state/refresh";
 import { useSchedule } from "@/state/schedule";
@@ -53,6 +54,16 @@ export default function TodayScreen() {
   const { dailyCapacity } = schedule;
   const { connections } = useCalendars();
   const { unread } = useUpdates();
+
+  // SH-25: once, after setting up (or on first opening this version), offer the app lock. Never again
+  const appLock = useAppLock();
+  const offerLock = appLock.ready && !appLock.asked && !appLock.enabled && appLock.method.available;
+  useEffect(() => {
+    if (!offerLock) return;
+    // A moment after Today appears, so it doesn't arrive mid-transition
+    const timer = setTimeout(() => router.push("/app-lock-prompt"), 800);
+    return () => clearTimeout(timer);
+  }, [offerLock]);
   const now = new Date();
   const today = toDateKey(now);
   const { viewDate: selectedDate, setViewDate: setSelectedDate } = useViewDate();
@@ -72,6 +83,8 @@ export default function TodayScreen() {
     requestWeeks([addDays(day, -7), day, addDays(day, 7)]);
   }, [selectedDate, requestWeeks]);
   const countsForWeek = useCallback((monday: Date) => countByDate(sessionsForWeek(monday)), [sessionsForWeek]);
+  // No hours that day (usual week or a one-off change): the strip shows it as "Off"
+  const isDayOff = useCallback((date: string) => hoursForDate(schedule, date).length === 0, [schedule]);
 
   // The week on screen, which can be any week; the insight always looks at this week
   const selectedDay = fromDateKey(selectedDate);
@@ -213,6 +226,7 @@ export default function TodayScreen() {
               countsForWeek={countsForWeek}
               capacity={dailyCapacity}
               onSelect={setSelectedDate}
+              isDayOff={scheduleLoaded ? isDayOff : undefined}
             />
           </View>
           {/* New accounts: add a client, then book. Hides itself once both are done */}

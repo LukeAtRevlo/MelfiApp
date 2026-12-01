@@ -35,10 +35,10 @@
       [
         "expo-splash-screen",
         {
-          "image": "./assets/splash-icon.png",
+          "image": "./assets/splash-icon-yellow.png",
           "imageWidth": 200,
           "resizeMode": "contain",
-          "backgroundColor": "#fefefa"
+          "backgroundColor": "#ffe100"
         }
       ],
       "@clerk/expo",
@@ -56,6 +56,12 @@
           "photosPermission": "melfi uses your photos so you can choose a profile picture.",
           "cameraPermission": false,
           "microphonePermission": false
+        }
+      ],
+      [
+        "expo-local-authentication",
+        {
+          "faceIDPermission": "melfi uses Face ID to check it's you, so your clients' details stay private."
         }
       ]
     ],
