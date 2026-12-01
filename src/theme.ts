@@ -105,13 +105,13 @@ export const shadows = {
 	floating: {
 		boxShadow: `0 2px 6px rgba(${ink}, 0.06), 0 12px 32px rgba(${ink}, 0.12)`,
 	},
-	/** The one lifted card on a screen. Most surfaces should be flat. */
+	/**
+	 * The one lifted card on a screen. Most surfaces should be flat. A boxShadow like the others, not
+	 * Android elevation: elevation doesn't fade with its screen, so mid-way through a tab change it
+	 * showed as a solid grey block
+	 */
 	lifted: {
-		shadowColor: colors.ink,
-		shadowOpacity: 0.06,
-		shadowRadius: 24,
-		shadowOffset: { width: 0, height: 12 },
-		elevation: 4,
+		boxShadow: `0 12px 24px rgba(${ink}, 0.06)`,
 	},
 } as const;
 
