@@ -46,16 +46,20 @@ Two fonts, both from Google Fonts:
 - **Lora** (serif): headings, screen titles, big numbers, the logo. Weights 400 and 500, plus italic.
 - **Lexend** (sans): everything else, including body, buttons, labels and inputs. Weights 400 and 700.
 
-**Scale** (a 1.333 ratio, the same as the website):
+**Scale** (a notch smaller than the website's: Lexend is wide with tall lowercase letters, so on a phone 15 reads
+like other apps' 17):
 
 | Token | Size | Font | Use for |
 |---|---|---|---|
 | `caption` | 12 | Lexend | Labels, badges, timestamps |
-| `body` | 16 | Lexend | Default text, buttons |
-| `lead` | 21 | Lexend | Intro text, feature descriptions |
-| `title` | 28 | Lora 500 | Card titles, day names, section titles |
-| `heading` | 38 | Lora 500 | Screen headings |
-| `display` | 50 | Lora 500 | Onboarding and hero moments only |
+| `body` | 15 | Lexend | Default text, buttons |
+| `lead` | 19 | Lexend | Intro text, feature descriptions |
+| `title` | 25 | Lora 500 | Card titles, day names, section titles |
+| `heading` | 34 | Lora 500 | Screen headings |
+| `display` | 44 | Lora 500 | Onboarding and hero moments only |
+
+**Text scaling:** reading text grows with the phone's text size, with no cap. Fixed-size controls (tab bar,
+segmented controls, day pills, badges, buttons, chips) cap it at `maxTextScale` (1.5×) so they don't break.
 
 **Signature touches**
 - **One italic word** in a heading for warmth: "Your diary, *your way*." / "Ready for a *calmer* week?" Use Lora italic, at most once per heading.

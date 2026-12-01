@@ -2,7 +2,7 @@ import type { LucideIcon } from "lucide-react-native";
 import { Pressable, Text, View } from "react-native";
 
 import { BrandDot } from "@/components/BrandDot";
-import { colors, shadows } from "@/theme";
+import { colors, maxTextScale, shadows } from "@/theme";
 
 type IconButtonProps = {
   icon: LucideIcon;
@@ -35,7 +35,7 @@ export function IconButton({ icon: Icon, label, onPress, disabled = false, dot =
           importantForAccessibility="no-hide-descendants"
           className="absolute -right-xs -top-xs min-w-5 items-center rounded-pill border-2 border-paper bg-ink px-xs"
         >
-          <Text maxFontSizeMultiplier={1.3} className="font-body-bold text-caption text-paper">
+          <Text maxFontSizeMultiplier={maxTextScale} className="font-body-bold text-caption text-paper">
             {badge > 99 ? "99+" : badge}
           </Text>
         </View>

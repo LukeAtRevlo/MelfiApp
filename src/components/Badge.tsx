@@ -1,5 +1,7 @@
 import { Text, View } from "react-native";
 
+import { maxTextScale } from "@/theme";
+
 type BadgeProps = {
   label: string;
   /** "positive" for mint badges ("Synced"), "emphasis" for ink ones ("Best fit") */
@@ -11,7 +13,7 @@ export function Badge({ label, tone = "positive" }: BadgeProps) {
 
   return (
     <View className={`self-start rounded-pill px-sm py-xs ${emphasis ? "bg-ink" : "bg-mint"}`}>
-      <Text className={`font-body-bold text-caption ${emphasis ? "text-paper" : "text-ink"}`}>
+      <Text maxFontSizeMultiplier={maxTextScale} className={`font-body-bold text-caption ${emphasis ? "text-paper" : "text-ink"}`}>
         {label}
       </Text>
     </View>

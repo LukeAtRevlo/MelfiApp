@@ -45,24 +45,33 @@ export const fonts = {
 	bodyBold: 'Lexend_700Bold',
 } as const;
 
-/** 1.333 type scale, same as the website */
+/**
+ * Type scale. A notch smaller than the website's (which starts at 16): Lexend is wide with tall
+ * lowercase letters, so on a phone 15 reads like other apps' 17.
+ */
 export const fontSizes = {
 	caption: 12,
-	body: 16,
-	lead: 21,
-	title: 28,
-	heading: 38,
-	display: 50,
+	body: 15,
+	lead: 19,
+	title: 25,
+	heading: 34,
+	display: 44,
 } as const;
 
 export const lineHeights = {
 	caption: 16,
-	body: 24,
-	lead: 30,
-	title: 34,
-	heading: 44,
-	display: 54,
+	body: 22,
+	lead: 27,
+	title: 31,
+	heading: 40,
+	display: 50,
 } as const;
+
+/**
+ * The most the phone's text size setting can enlarge text in fixed-size controls (tab bar, switches,
+ * day pills, badges, buttons, chips), so they don't break. Reading text has no cap and grows freely.
+ */
+export const maxTextScale = 1.5;
 
 /** 4-point grid */
 export const space = {

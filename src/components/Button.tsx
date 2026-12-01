@@ -1,7 +1,7 @@
 import type { LucideIcon } from "lucide-react-native";
 import { Pressable, Text } from "react-native";
 
-import { colors } from "@/theme";
+import { colors, maxTextScale } from "@/theme";
 
 type ButtonProps = {
   label: string;
@@ -33,7 +33,7 @@ export function Button({ label, onPress, variant = "primary", icon: Icon, fullWi
     >
       {Icon && <Icon color={style.icon} size={18} strokeWidth={2.25} />}
       {/* "simple" stops Android measuring the label too narrow and hiding its last word ("Add a client" showed "Add a") */}
-      <Text textBreakStrategy="simple" className={`font-body-bold text-body ${style.text}`}>
+      <Text textBreakStrategy="simple" maxFontSizeMultiplier={maxTextScale} className={`font-body-bold text-body ${style.text}`}>
         {label}
       </Text>
     </Pressable>
