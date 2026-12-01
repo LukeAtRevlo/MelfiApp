@@ -71,7 +71,16 @@
           "color": "#1c1906"
         }
       ],
-      "@sentry/react-native"
+      "@sentry/react-native",
+      "expo-sharing",
+      "expo-apple-authentication",
+      [
+        "expo-calendar",
+        {
+          "calendarPermission": "melfi uses your calendar only when you ask: to add your sessions to it, or to see when you're busy so booking links avoid those times. Event details stay on your phone.",
+          "remindersPermission": false
+        }
+      ]
     ],
     "extra": {
       "router": {},
