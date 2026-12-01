@@ -24,7 +24,9 @@ const PRODUCTION_API = "https://melfi-production-ff58.up.railway.app";
 const CLERK_API = "https://api.clerk.com/v1";
 const ZONE = "Europe/London";
 
-const [email, apiArg] = process.argv.slice(2);
+// --busy: a full diary for testing everything (more clients, fuller days, today, six weeks each way)
+const busy = process.argv.includes("--busy");
+const [email, apiArg] = process.argv.slice(2).filter((arg) => !arg.startsWith("--"));
 const apiBase = `${(apiArg || PRODUCTION_API).replace(/\/+$/, "").replace(/\/api\/v1$/, "")}/api/v1`;
 
 function stop(message) {
@@ -116,6 +118,18 @@ const CLIENTS = [
   ["Tom", "Okafor", null],
   ["Ellie", "Wright", "07700 900107"],
   ["Chris", "Doyle", "07700 900108"],
+  ...(busy
+    ? [
+        ["Maya", "Hughes", "07700 900109"],
+        ["Ben", "Carter", null],
+        ["Hannah", "Price", "07700 900111"],
+        ["Leo", "Turner", "07700 900112"],
+        ["Grace", "Evans", null],
+        ["Omar", "Hussain", "07700 900114"],
+        ["Zoe", "Clarke", "07700 900115"],
+        ["Dan", "Walsh", "07700 900116"],
+      ]
+    : []),
 ];
 const testEmail = (first, last) => `delivered+${first}.${last}@resend.dev`.toLowerCase();
 
@@ -126,6 +140,17 @@ const DAY_PLANS = {
   3: [["10:00", "room"], ["11:00", "room"], ["15:00", "online"], ["16:00", "online"]],
   4: [["09:30", "room"], ["14:00", "room"]],
   5: [["10:00", "online"]],
+};
+
+/** --busy: fuller days. Wednesday goes over a daily limit of 6, Friday is light, one Saturday session */
+const BUSY_DAY_PLANS = {
+  1: [["09:00", "room"], ["10:00", "room"], ["11:00", "room"], ["13:30", "online"], ["14:30", "online"], ["15:30", "room"]],
+  2: [["09:00", "online"], ["10:00", "online"], ["11:15", "room"], ["14:00", "room"], ["16:00", "online"]],
+  3: [["09:00", "room"], ["10:00", "room"], ["11:00", "room"], ["13:00", "online"], ["14:00", "online"], ["15:00", "online"], ["16:00", "room"]],
+  4: [["09:30", "room"], ["11:00", "room"], ["14:00", "room"], ["15:00", "online"]],
+  5: [["10:00", "online"], ["11:00", "online"], ["13:00", "room"]],
+  6: [["10:00", "online"]],
+  0: [],
 };
 
 async function main() {
@@ -183,15 +208,22 @@ async function seed() {
     clients.push(await api("POST", "/clients", { firstName, lastName, email: testEmail(firstName, lastName), ...(phone && { phone }) }));
   }
 
-  console.log("Sessions (four weeks back, two weeks ahead)…");
+  console.log(busy ? "Sessions (six weeks back, six weeks ahead, busy)…" : "Sessions (four weeks back, two weeks ahead)…");
   const today = londonToday();
+  const [from, to] = busy ? [-42, 42] : [-28, 14];
   let n = 0;
   let made = 0;
-  for (let offset = -28; offset <= 14; offset++) {
+  for (let offset = from; offset <= to; offset++) {
     const day = addDays(today, offset);
-    if (!isWeekday(day) || offset === 0) continue;
-    // Upcoming weeks are a little lighter, as diaries usually are
-    const plan = DAY_PLANS[day.getUTCDay()].filter((_, i) => offset < 0 || i % 2 === 0 || offset <= 3);
+    let plan;
+    if (busy) {
+      // Full for the next three weeks, then thinning out, as diaries do
+      plan = BUSY_DAY_PLANS[day.getUTCDay()].filter((_, i) => offset <= 21 || i % 2 === 0);
+    } else {
+      if (!isWeekday(day) || offset === 0) continue;
+      // Upcoming weeks are a little lighter, as diaries usually are
+      plan = DAY_PLANS[day.getUTCDay()].filter((_, i) => offset < 0 || i % 2 === 0 || offset <= 3);
+    }
     for (const [time, where] of plan) {
       const client = clients[n % clients.length];
       // A client's first-ever session is a consultation
