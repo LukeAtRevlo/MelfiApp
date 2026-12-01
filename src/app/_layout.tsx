@@ -12,11 +12,12 @@ import { useFonts } from "expo-font";
 import { router, Stack } from "expo-router";
 import * as SplashScreen from "expo-splash-screen";
 import { StatusBar } from "expo-status-bar";
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { Pressable, Text } from "react-native";
 import { useReducedMotion } from "react-native-reanimated";
 
 import { AppLockGate } from "@/components/AppLockGate";
+import { LaunchReveal } from "@/components/LaunchReveal";
 import { ToastProvider } from "@/components/Toast";
 import { useInApp } from "@/lib/auth";
 import { clearRetiredStorage, clearSavedData } from "@/lib/storage";
@@ -33,9 +34,9 @@ import { ViewDateProvider } from "@/state/viewDate";
 import { colors, fonts, fontSizes, radii } from "@/theme";
 
 SplashScreen.preventAutoHideAsync();
-// The yellow splash (APP-22) fades into the app rather than cutting. iOS only: Android 12+ runs its own exit.
-// A fade isn't movement, so it stays with Reduce Motion on
-SplashScreen.setOptions({ duration: 400, fade: true });
+// The phone's splash goes straight away: LaunchReveal has drawn the same yellow splash on top, and
+// that one slides away into the app (a fade here would just blend two identical screens)
+SplashScreen.setOptions({ fade: false });
 clearRetiredStorage();
 
 function clerkPublishableKey(): string {
@@ -115,6 +116,9 @@ function AppStack() {
   // screens in place: unmounting the navigator then would send someone back to the start of sign-up.
   const [started, setStarted] = useState(false);
   if (ready && !started) setStarted(true);
+  // The opening animation: once per launch, over the first screen
+  const [revealing, setRevealing] = useState(true);
+  const revealed = useCallback(() => setRevealing(false), []);
 
   useEffect(() => {
     if (started) SplashScreen.hideAsync();
@@ -123,6 +127,7 @@ function AppStack() {
   if (!started) return null;
 
   return (
+    <>
     <Stack
       screenOptions={{
         headerStyle: { backgroundColor: colors.paper },
@@ -182,6 +187,8 @@ function AppStack() {
         <Stack.Screen name="onboarding" options={{ headerShown: false, animation: motion("fade") }} />
       </Stack.Protected>
     </Stack>
+    {revealing && <LaunchReveal onDone={revealed} />}
+    </>
   );
 }
 
