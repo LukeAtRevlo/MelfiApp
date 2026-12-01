@@ -1,5 +1,5 @@
 import { router } from "expo-router";
-import { CalendarDays, Check, MapPin, Video } from "lucide-react-native";
+import { CalendarDays, Check, MapPin, Send, Video } from "lucide-react-native";
 import { Pressable, Text, View } from "react-native";
 import Animated from "react-native-reanimated";
 
@@ -8,6 +8,7 @@ import { staggeredEntering } from "@/components/FadeIn";
 import type { ExternalEvent } from "@/data/externalEvents";
 import { describeLocation, type Session } from "@/data/sessions";
 import { minutesSinceMidnight, toDateKey } from "@/lib/dates";
+import { clockTime, type Gap } from "@/lib/dayGaps";
 import { PROVIDER_NAMES } from "@/state/calendars";
 import { colors, shadows, space } from "@/theme";
 
@@ -17,6 +18,8 @@ type SessionTimelineProps = {
   events?: ExternalEvent[];
   /** The next session to happen, marked with an "Up next" badge */
   nextSessionId?: string;
+  /** Free time between sessions (room for one), shown as dashed rows that open "Send a booking link" */
+  gaps?: Gap[];
   /** Decides which events are over; sessions carry their own status */
   now?: Date;
 };
@@ -109,11 +112,42 @@ function EventRow({ event }: { event: ExternalEvent }) {
   );
 }
 
+/** Free time worth filling: a dashed row, like other calendars' busy time, that offers a booking link */
+function GapRow({ gap }: { gap: Gap }) {
+  const from = clockTime(gap.start);
+  const to = clockTime(gap.end);
+  return (
+    <Pressable
+      onPress={() => router.push("/booking-link")}
+      accessibilityRole="button"
+      accessibilityLabel={`Free from ${from} to ${to}`}
+      accessibilityHint="Send a client a booking link"
+      className="flex-row active:opacity-70"
+    >
+      <TimeColumn time={from} detail={`to ${to}`} faded />
+      <View className="flex-1 flex-row items-center gap-md rounded-card border border-dashed border-ink-line px-lg py-md">
+        <View className="flex-1">
+          <Text className="font-body text-body text-ink-muted">
+            Free {from}–{to}
+          </Text>
+          <Text className="mt-xs font-body text-caption text-ink-faint">Room for a session</Text>
+        </View>
+        <View className="flex-row items-center gap-xs">
+          <Send color={colors.ink} size={14} strokeWidth={2} />
+          <Text className="font-body-bold text-caption text-ink">Send a link</Text>
+        </View>
+      </View>
+    </Pressable>
+  );
+}
+
 type Item =
   | { kind: "session"; at: string; done: boolean; session: Session }
-  | { kind: "event"; at: string; done: boolean; event: ExternalEvent };
+  | { kind: "event"; at: string; done: boolean; event: ExternalEvent }
+  | { kind: "gap"; at: string; done: boolean; gap: Gap };
 
 function TimelineItem({ item, nextSessionId }: { item: Item; nextSessionId?: string }) {
+  if (item.kind === "gap") return <GapRow gap={item.gap} />;
   return item.kind === "session" ? (
     <SessionRow session={item.session} isNext={item.session.id === nextSessionId} />
   ) : (
@@ -127,7 +161,7 @@ function TimelineItem({ item, nextSessionId }: { item: Item; nextSessionId?: str
  * Upcoming sessions are lifted off the page; completed ones sink into a grey card with an ink tick;
  * other calendars' events sit quietly in a dashed outline.
  */
-export function SessionTimeline({ sessions, events = [], nextSessionId, now = new Date() }: SessionTimelineProps) {
+export function SessionTimeline({ sessions, events = [], nextSessionId, gaps = [], now = new Date() }: SessionTimelineProps) {
   const today = toDateKey(now);
   const nowMinutes = now.getHours() * 60 + now.getMinutes();
   const eventIsOver = (event: ExternalEvent) =>
@@ -141,11 +175,14 @@ export function SessionTimeline({ sessions, events = [], nextSessionId, now = ne
       session,
     })),
     ...events.map((event) => ({ kind: "event" as const, at: event.startsAt, done: eventIsOver(event), event })),
+    // Gaps are only ever from now on, so they're never "earlier today"
+    ...gaps.map((gap) => ({ kind: "gap" as const, at: clockTime(gap.start), done: false, gap })),
   ].sort((a, b) => minutesSinceMidnight(a.at) - minutesSinceMidnight(b.at));
 
   const comingUp = items.filter((item) => !item.done);
   const earlier = items.filter((item) => item.done);
-  const keyOf = (item: Item) => (item.kind === "session" ? item.session.id : item.event.id);
+  const keyOf = (item: Item) =>
+    item.kind === "session" ? item.session.id : item.kind === "event" ? item.event.id : `gap-${item.gap.start}`;
 
   const hasEarlierLabel = comingUp.length > 0 && earlier.length > 0;
   // Each row rises in a moment after the one before, one beat after the day's summary above

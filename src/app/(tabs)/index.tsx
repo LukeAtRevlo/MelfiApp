@@ -30,9 +30,10 @@ import { TextLink } from "@/components/TextLink";
 import { SessionTimeline } from "@/components/SessionTimeline";
 import { WeekAgenda } from "@/components/WeekAgenda";
 import { WeekStrip } from "@/components/WeekStrip";
-import { describeHours, hoursForDate, isChanged } from "@/data/schedule";
+import { describeHours, hoursForDate, isChanged, usualSessionLength } from "@/data/schedule";
 import { countByDate, sortByStartTime } from "@/data/sessions";
 import { addDays, fromDateKey, relativeDay, startOfWeek, toDateKey, weekDays } from "@/lib/dates";
+import { describeNextUp, freeGaps } from "@/lib/dayGaps";
 import { useAppLock } from "@/state/appLock";
 import { useUpdates } from "@/state/updates";
 import { usePullToRefresh } from "@/state/refresh";
@@ -127,6 +128,16 @@ export default function TodayScreen() {
   const nextAfter = upcomingSessions.find((s) => s.date > selectedDate);
 
   const dayHours = hoursForDate(schedule, selectedDate);
+  // Free time that fits a session, from now on (today) or the whole day (later days); none for past days
+  const nowMinutes = now.getHours() * 60 + now.getMinutes();
+  const gaps =
+    scheduleLoaded && selectedDate >= today
+      ? freeGaps(dayHours, sessions, usualSessionLength(schedule), isToday ? nowMinutes : 0)
+      : [];
+  // "Next up · Priya at 11:15, in 25 minutes", on today only
+  const nextUp = nextSession
+    ? describeNextUp(nextSession.clientName, nextSession.startsAt, nextSession.durationMinutes, nowMinutes)
+    : undefined;
   const dayChanged = isChanged(schedule, selectedDate);
   const hoursText = dayHours.length ? describeHours(dayHours) : "Day off";
   const canChangeDay = selectedDate >= today;
@@ -315,10 +326,18 @@ export default function TodayScreen() {
                 </View>
               )}
 
-              <View className="mt-xxxl">
+              {nextUp && (
+                <View accessibilityLiveRegion="polite" className="mt-xl flex-row items-center gap-sm">
+                  <View className="h-2 w-2 rounded-pill bg-yellow" />
+                  <Text className="flex-1 font-body-bold text-body text-ink">{nextUp}</Text>
+                </View>
+              )}
+
+              <View className={nextUp ? "mt-lg" : "mt-xxxl"}>
                 <SessionTimeline
                   sessions={sessions}
                   nextSessionId={nextSession?.id}
+                  gaps={gaps}
                 />
               </View>
             </SessionsGate>
