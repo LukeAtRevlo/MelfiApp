@@ -10,7 +10,7 @@ type DayPillProps = {
   /** Bold value underneath, e.g. the date or the hours worked */
   value: string;
   selected: boolean;
-  /** Soft grey pill for a day worth pointing out (today) when it isn't selected */
+  /** An ink outline for a day worth pointing out (today) when it isn't selected */
   highlighted?: boolean;
   onPress: () => void;
   accessibilityLabel: string;
@@ -40,8 +40,9 @@ export function DayPill({ initial, value, selected, highlighted, onPress, access
           flatten it away, and when selecting the day gives it one, it reappears without its round ends */}
       <View
         collapsable={false}
-        className={`w-11 items-center rounded-pill py-md ${
-          selected ? "bg-ink" : highlighted ? "bg-ink-line" : ""
+        // Every pill has a 2px border so they're all the same size; today's is ink, so it's always findable
+        className={`w-11 items-center rounded-pill border-2 py-md ${
+          selected ? "border-ink bg-ink" : highlighted ? "border-ink" : "border-transparent"
         }`}
       >
         <Text maxFontSizeMultiplier={maxTextScale} className={`font-body text-caption ${selected ? "text-paper-soft" : "text-ink-faint"}`}>

@@ -1,7 +1,18 @@
-import { router } from "expo-router";
-import { Bell, CalendarSearch, ChevronLeft, ChevronRight, Clock, Settings } from "lucide-react-native";
+import { router, useNavigation } from "expo-router";
+import {
+  ArrowLeft,
+  ArrowRight,
+  Bell,
+  CalendarSearch,
+  ChevronLeft,
+  ChevronRight,
+  Clock,
+  History,
+  Settings,
+} from "lucide-react-native";
 import { useCallback, useEffect, useState } from "react";
 import { Pressable, RefreshControl, ScrollView, Text, View } from "react-native";
+import Animated, { FadeInDown, FadeOut } from "react-native-reanimated";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { Badge } from "@/components/Badge";
@@ -28,7 +39,7 @@ import { usePullToRefresh } from "@/state/refresh";
 import { useSchedule } from "@/state/schedule";
 import { useSessions } from "@/state/sessions";
 import { useViewDate } from "@/state/viewDate";
-import { colors, space } from "@/theme";
+import { colors, maxTextScale, shadows, space } from "@/theme";
 
 const shortDate = (date: Date) => date.toLocaleDateString("en-GB", { day: "numeric", month: "short" });
 
@@ -93,6 +104,21 @@ export default function TodayScreen() {
   const weekLabel = isThisWeek ? "This week" : `${shortDate(days[0])} – ${shortDate(days[6])}`;
 
   const isToday = selectedDate === today;
+  // APP-37/38: which way from today the day showing is
+  const away: "today" | "ahead" | "behind" = isToday ? "today" : selectedDate > today ? "ahead" : "behind";
+
+  // Tapping Today while already on it goes back to today, as on most calendar apps
+  const navigation = useNavigation();
+  useEffect(() => {
+    const onTabPress = () => {
+      if (navigation.isFocused()) setSelectedDate(toDateKey(new Date()));
+    };
+    return (navigation as unknown as { addListener: (event: "tabPress", run: () => void) => () => void }).addListener(
+      "tabPress",
+      onTabPress,
+    );
+  }, [navigation, setSelectedDate]);
+
   const sessions = sortByStartTime(
     weekSessions.filter((s) => s.date === selectedDate),
   );
@@ -113,6 +139,7 @@ export default function TodayScreen() {
     : `on ${selectedDay.toLocaleDateString("en-GB", { weekday: "long" })}`;
 
   return (
+    <View className="flex-1 bg-paper">
     <ScrollView
       className="flex-1 bg-paper"
       // Starts below the status bar, so the pull-to-refresh spinner appears there and not under the notch
@@ -132,10 +159,27 @@ export default function TodayScreen() {
           accessibilityHint="Go to a date"
           className="flex-1 active:opacity-60"
         >
-          <Text className="font-body text-caption uppercase tracking-wider text-ink-faint">
-            {relativeDay(selectedDate, now)}
-          </Text>
-          <Text accessibilityLiveRegion="polite" className="mt-xs font-display text-title text-ink">
+          {/* APP-37/38: away from today, the label becomes a tag: yellow ahead, grey looking back */}
+          {away === "today" ? (
+            <Text className="font-body text-caption uppercase tracking-wider text-ink-faint">Today</Text>
+          ) : (
+            <View
+              className={`flex-row items-center gap-xs self-start rounded-pill px-sm py-0.5 ${away === "ahead" ? "bg-yellow" : "bg-ink-line"}`}
+            >
+              {away === "ahead" ? (
+                <ArrowRight color={colors.ink} size={12} strokeWidth={2.5} />
+              ) : (
+                <History color={colors.ink} size={12} strokeWidth={2.5} />
+              )}
+              <Text maxFontSizeMultiplier={maxTextScale} className="font-body-bold text-caption uppercase tracking-wider text-ink">
+                {relativeDay(selectedDate, now)}
+              </Text>
+            </View>
+          )}
+          <Text
+            accessibilityLiveRegion="polite"
+            className={`mt-xs font-display text-title ${away === "behind" ? "text-ink-soft" : "text-ink"}`}
+          >
             {shownWeekday} <Emphasis>{shownDate}</Emphasis>
           </Text>
         </Pressable>
@@ -203,14 +247,11 @@ export default function TodayScreen() {
         </>
       ) : (
         <>
-          {/* Swipe the strip for other weeks; "Today" appears once you've moved away */}
+          {/* Swipe the strip for other weeks; away from today, the floating pill brings you back */}
           <View className="mt-xl min-h-11 flex-row items-center justify-between px-xl">
             <Text accessibilityLiveRegion="polite" className="font-body-bold text-body text-ink">
               {weekLabel}
             </Text>
-            {!isToday && (
-              <TextLink label="Back to today" onPress={() => setSelectedDate(today)} accessibilityHint="Shows today's sessions" />
-            )}
           </View>
 
           <View className="mt-sm">
@@ -285,5 +326,34 @@ export default function TodayScreen() {
         </>
       )}
     </ScrollView>
+
+      {/* APP-37/38: "Back to today", floating above the tab bar whenever another day is showing */}
+      {away !== "today" && (
+        <Animated.View
+          entering={FadeInDown.duration(200)}
+          exiting={FadeOut.duration(150)}
+          pointerEvents="box-none"
+          style={{ position: "absolute", left: 0, right: 0, bottom: tabBarInset - space.sm, alignItems: "center" }}
+        >
+          <Pressable
+            onPress={() => setSelectedDate(today)}
+            accessibilityRole="button"
+            accessibilityLabel="Back to today"
+            className="min-h-11 flex-row items-center gap-sm rounded-pill bg-ink px-lg active:bg-ink-soft"
+            style={shadows.floating}
+          >
+            {away === "ahead" ? (
+              <ArrowLeft color={colors.paper} size={16} strokeWidth={2.25} />
+            ) : null}
+            <Text maxFontSizeMultiplier={maxTextScale} className="font-body-bold text-caption text-paper">
+              Back to today
+            </Text>
+            {away === "behind" ? (
+              <ArrowRight color={colors.paper} size={16} strokeWidth={2.25} />
+            ) : null}
+          </Pressable>
+        </Animated.View>
+      )}
+    </View>
   );
 }
