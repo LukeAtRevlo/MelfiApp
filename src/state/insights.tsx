@@ -11,7 +11,14 @@ import {
 } from "react";
 
 import { ApiError, useApi } from "@/api/client";
-import { dismissInsightItem, getInsights, type ApiInsights } from "@/api/insights";
+import {
+  dismissInsightItem,
+  getInsights,
+  rateSummary,
+  type ApiInsights,
+  type RatingReason,
+  type SummaryRating,
+} from "@/api/insights";
 import { accountReady } from "@/api/me";
 import { mergeNeedsYou, periodRange, type InsightPeriod, type NeedsYouEntry } from "@/lib/insightsView";
 import { useNotifications } from "@/state/notifications";
@@ -49,6 +56,11 @@ type InsightsContextValue = {
   needsYouCount: number;
   /** "Keep it" / "Done": gone straight away; comes back with a calm ApiError if the server says no */
   dismiss: (id: string) => Promise<void>;
+  /**
+   * Thumbs up or down on the AI summary showing (APP-33); null takes it back. Shows straight away;
+   * comes back with a calm ApiError if the server says no (e.g. the summary was just rewritten)
+   */
+  rate: (rating: SummaryRating | null, reason?: RatingReason | null) => Promise<void>;
   /** Call when the tab is opened: marks the phone's items as seen */
   markSeen: () => void;
   /** Loads again, e.g. pull to refresh or opening the tab */
@@ -151,6 +163,35 @@ export function InsightsProvider({ children }: { children: ReactNode }) {
     [api],
   );
 
+  const rate = useCallback(
+    async (rating: SummaryRating | null, reason: RatingReason | null = null) => {
+      const summary = loaded.data?.summary;
+      const [fromDate, toDate] = (loaded.key ?? "").split(":");
+      if (!summary?.fingerprint || !fromDate || !toDate) return;
+      const previous = { rating: summary.rating ?? null, ratingReason: summary.ratingReason ?? null };
+      const show = (change: { rating: SummaryRating | null; ratingReason: RatingReason | null }) =>
+        setLoaded((current) =>
+          current.data && current.data.summary.fingerprint === summary.fingerprint
+            ? { ...current, data: { ...current.data, summary: { ...current.data.summary, ...change } } }
+            : current,
+        );
+      show({ rating, ratingReason: rating === "DOWN" ? reason : null });
+      try {
+        await rateSummary(api, {
+          fromDate,
+          toDate,
+          fingerprint: summary.fingerprint,
+          rating,
+          reason: rating === "DOWN" ? reason : null,
+        });
+      } catch (e) {
+        show(previous);
+        throw e;
+      }
+    },
+    [api, loaded.data?.summary, loaded.key],
+  );
+
   // Another account's insights are never shown
   const mine = isSignedIn && loaded.owner === userId && loaded.key === rangeKey ? loaded : undefined;
   const data = mine?.data;
@@ -170,10 +211,11 @@ export function InsightsProvider({ children }: { children: ReactNode }) {
       needsYou,
       needsYouCount: serverCount + unseenCount,
       dismiss,
+      rate,
       markSeen: markAllSeen,
       reload,
     };
-  }, [period, range.label, mine, data, notifications, dismissed, unseenCount, dismiss, markAllSeen, reload]);
+  }, [period, range.label, mine, data, notifications, dismissed, unseenCount, dismiss, rate, markAllSeen, reload]);
 
   return <InsightsContext.Provider value={value}>{children}</InsightsContext.Provider>;
 }

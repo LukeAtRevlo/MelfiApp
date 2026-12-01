@@ -32,7 +32,16 @@ export type ApiInsightSummary = {
   source: "RULES" | "AI";
   text: string | null;
   generatedAt: string | null;
+  /** Only on a READY AI sentence: identifies it, for rating it */
+  fingerprint?: string | null;
+  /** This therapist's thumbs up or down on it, if any */
+  rating?: SummaryRating | null;
+  ratingReason?: RatingReason | null;
 };
+
+export type SummaryRating = "UP" | "DOWN";
+/** Why a thumbs down: set choices only, so nothing personal can be typed in */
+export type RatingReason = "NOT_ACCURATE" | "NOT_USEFUL" | "DIDNT_SOUND_RIGHT";
 
 export type ApiNeedsYouItem = {
   /** Pass to dismissInsightItem */
@@ -71,6 +80,15 @@ export type ApiInsights = {
 /** Both dates included ("YYYY-MM-DD", the therapist's time zone); at most 92 days */
 export const getInsights = (api: ApiClient, from: string, to: string) =>
   api.get<ApiInsights>(`/insights?from=${from}&to=${to}`);
+
+/**
+ * Thumbs up or down on the AI summary (APP-33), identified by its fingerprint. rating null takes it
+ * back; a reason only goes with "DOWN". 404 if the summary has been rewritten since it was shown.
+ */
+export const rateSummary = (
+  api: ApiClient,
+  body: { fromDate: string; toDate: string; fingerprint: string; rating: SummaryRating | null; reason: RatingReason | null },
+) => api.post<void>("/insights/summary/rating", body);
 
 /** "Keep it" / "Done" on a needs-you item: it stays gone. Dismissing twice is fine */
 export const dismissInsightItem = (api: ApiClient, id: string) =>

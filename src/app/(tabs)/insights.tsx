@@ -1,13 +1,24 @@
 import { LinearGradient } from "expo-linear-gradient";
 import { router, useFocusEffect } from "expo-router";
-import { BellRing, CalendarDays, Check, CreditCard, Link2, Mail, Sparkles, type LucideIcon } from "lucide-react-native";
+import {
+  BellRing,
+  CalendarDays,
+  Check,
+  CreditCard,
+  Link2,
+  Mail,
+  Sparkles,
+  ThumbsDown,
+  ThumbsUp,
+  type LucideIcon,
+} from "lucide-react-native";
 import { useCallback, useEffect, useRef, useState } from "react";
-import { RefreshControl, ScrollView, Text, View } from "react-native";
+import { Pressable, RefreshControl, ScrollView, Text, View } from "react-native";
 import Animated from "react-native-reanimated";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { ApiError } from "@/api/client";
-import type { ApiInsights, ApiNeedsYouItem, ApiRecentItem } from "@/api/insights";
+import type { ApiInsights, ApiNeedsYouItem, ApiRecentItem, RatingReason, SummaryRating } from "@/api/insights";
 import { BreathingDot } from "@/components/BreathingDot";
 import { Button } from "@/components/Button";
 import { Emphasis } from "@/components/Emphasis";
@@ -17,6 +28,7 @@ import { InsightsIcon } from "@/components/InsightsIcon";
 import { SegmentedControl } from "@/components/SegmentedControl";
 import { useToast } from "@/components/Toast";
 import { describeDay, formatTime, toDateKey } from "@/lib/dates";
+import { tick } from "@/lib/haptics";
 import { hoursNumber, type InsightPeriod, type NeedsYouEntry } from "@/lib/insightsView";
 import { useCalmLoading } from "@/lib/useCalmLoading";
 import { useClients } from "@/state/clients";
@@ -24,7 +36,7 @@ import { useInsights } from "@/state/insights";
 import type { AppNotification, NotificationKind } from "@/state/notifications";
 import { useSubscription } from "@/state/subscription";
 import { useViewDate } from "@/state/viewDate";
-import { colors, fonts, gradients, radii, shadows, space } from "@/theme";
+import { colors, fonts, gradients, maxTextScale, radii, shadows, space } from "@/theme";
 
 const PERIODS: { value: InsightPeriod; label: string }[] = [
   { value: "week", label: "Week" },
@@ -71,8 +83,92 @@ function SummaryLabel({ color, className }: { color: string; className: string }
   );
 }
 
+const REASONS: { value: RatingReason; label: string }[] = [
+  { value: "NOT_ACCURATE", label: "Not accurate" },
+  { value: "NOT_USEFUL", label: "Not useful" },
+  { value: "DIDNT_SOUND_RIGHT", label: "Didn't sound right" },
+];
+
+/** One thumb: an outline, or yellow when chosen. Tapping the chosen one takes it back */
+function Thumb({ kind, chosen, onPress }: { kind: SummaryRating; chosen: boolean; onPress: () => void }) {
+  const Icon = kind === "UP" ? ThumbsUp : ThumbsDown;
+  return (
+    <Pressable
+      onPress={onPress}
+      accessibilityRole="button"
+      accessibilityLabel={kind === "UP" ? "Helpful" : "Not helpful"}
+      accessibilityState={{ selected: chosen }}
+      hitSlop={4}
+      className={`h-10 w-10 items-center justify-center rounded-pill ${chosen ? "bg-yellow" : "border border-paper-line"}`}
+    >
+      <Icon color={chosen ? colors.ink : colors.paper} fill={chosen ? colors.ink : "none"} size={18} strokeWidth={2} />
+    </Pressable>
+  );
+}
+
+/**
+ * APP-33: "Was this helpful?" with thumbs up and down, under an AI-written summary. A thumbs down
+ * offers set reasons (optional, never free text, so nothing personal can be typed in).
+ */
+function RateSummary({ summary, onRate }: { summary: ApiInsights["summary"]; onRate: (r: SummaryRating | null, why?: RatingReason | null) => void }) {
+  const rating = summary.rating ?? null;
+  const choose = (kind: SummaryRating) => {
+    tick();
+    onRate(rating === kind ? null : kind);
+  };
+  return (
+    <View className="mt-lg border-t border-paper-line pt-md">
+      <View className="flex-row items-center gap-sm">
+        <Text accessibilityLiveRegion="polite" className="flex-1 font-body text-caption text-paper-soft">
+          {rating === "UP" ? "Thanks, glad it helped." : rating === "DOWN" ? "Thanks for telling us." : "Was this helpful?"}
+        </Text>
+        <Thumb kind="UP" chosen={rating === "UP"} onPress={() => choose("UP")} />
+        <Thumb kind="DOWN" chosen={rating === "DOWN"} onPress={() => choose("DOWN")} />
+      </View>
+      {rating === "DOWN" && (
+        <View className="mt-md">
+          <Text className="font-body text-caption text-paper">
+            What was off? <Text className="text-paper-soft">(optional)</Text>
+          </Text>
+          <View accessibilityLabel="What was off" className="mt-sm flex-row flex-wrap gap-sm">
+            {REASONS.map((reason) => {
+              const chosen = summary.ratingReason === reason.value;
+              return (
+                <Pressable
+                  key={reason.value}
+                  onPress={() => {
+                    tick();
+                    onRate("DOWN", chosen ? null : reason.value);
+                  }}
+                  accessibilityRole="button"
+                  accessibilityState={{ selected: chosen }}
+                  className={`min-h-9 justify-center rounded-pill px-md ${chosen ? "bg-paper" : "border border-paper-line"}`}
+                >
+                  <Text maxFontSizeMultiplier={maxTextScale} className={`font-body-bold text-caption ${chosen ? "text-ink" : "text-paper"}`}>
+                    {reason.label}
+                  </Text>
+                </Pressable>
+              );
+            })}
+          </View>
+        </View>
+      )}
+    </View>
+  );
+}
+
 /** The dark summary card (APP-02), with the breathing dot while the sentence is written (APP-19) */
-function SummaryCard({ data, pending, gaveUp }: { data?: ApiInsights; pending: boolean; gaveUp: boolean }) {
+function SummaryCard({
+  data,
+  pending,
+  gaveUp,
+  onRate,
+}: {
+  data?: ApiInsights;
+  pending: boolean;
+  gaveUp: boolean;
+  onRate: (rating: SummaryRating | null, reason?: RatingReason | null) => void;
+}) {
   const sentence = data ? (data.summary.text ?? (gaveUp ? sentenceFromTotals(data) : undefined)) : undefined;
   const writing = !data || (pending && !sentence);
   // "Looking over your diary…" only when it takes a moment, and then for at least a breath (no flicker)
@@ -128,6 +224,11 @@ function SummaryCard({ data, pending, gaveUp }: { data?: ApiInsights; pending: b
             <Stat value={String(data.totals.restDays)} label={data.totals.restDays === 1 ? "rest day" : "rest days"} />
           </View>
         </FadeIn>
+      )}
+
+      {/* Only the AI's sentences are rated; melfi's own wording doesn't ask */}
+      {data && !writing && !showWriting && data.summary.source === "AI" && data.summary.status === "READY" && data.summary.fingerprint && (
+        <RateSummary summary={data.summary} onRate={onRate} />
       )}
     </LinearGradient>
   );
@@ -212,6 +313,7 @@ export default function InsightsScreen() {
     summaryGaveUp,
     needsYou,
     dismiss,
+    rate,
     markSeen,
     reload,
   } = useInsights();
@@ -313,7 +415,16 @@ export default function InsightsScreen() {
             </View>
           </View>
         ) : (
-          <SummaryCard data={data} pending={summaryPending} gaveUp={summaryGaveUp} />
+          <SummaryCard
+            data={data}
+            pending={summaryPending}
+            gaveUp={summaryGaveUp}
+            onRate={(rating, reason) =>
+              void rate(rating, reason).catch((e: unknown) =>
+                showToast({ message: e instanceof ApiError ? e.message : "That didn't save. Please try again." }),
+              )
+            }
+          />
         )}
       </View>
 
