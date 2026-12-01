@@ -21,7 +21,7 @@ export function UpdatesCard() {
       accessibilityRole="button"
       accessibilityLabel={[card.title, card.pill].filter(Boolean).join(", ")}
       accessibilityHint="Opens your updates"
-      className="min-h-14 flex-row items-center gap-md rounded-row border border-ink-line bg-white px-lg py-sm active:bg-ink-wash"
+      className="min-h-16 flex-row items-center gap-md rounded-row border border-ink-line bg-white px-lg py-md active:bg-ink-wash"
     >
       <View className="h-9 w-9 items-center justify-center rounded-pill bg-ink-wash">
         <Bell color={colors.ink} size={18} strokeWidth={2} />
