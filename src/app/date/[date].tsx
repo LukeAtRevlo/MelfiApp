@@ -20,6 +20,7 @@ import {
   type TimeSlot,
 } from "@/data/schedule";
 import { formatDuration, formatTime, fromDateKey } from "@/lib/dates";
+import { useHoursChange } from "@/lib/useHoursChange";
 import { useSchedule } from "@/state/schedule";
 import { colors } from "@/theme";
 
@@ -28,7 +29,9 @@ export default function DateSheet() {
   const { date, from } = useLocalSearchParams<{ date: string; from?: string }>();
   // Opened from "Change a specific day": close that sheet too, back to where it started
   const done = () => (from === "pick-date" ? router.dismiss(2) : router.back());
-  const { schedule, updateSchedule } = useSchedule();
+  const { schedule } = useSchedule();
+  // Asks first if booked sessions would fall outside the new hours
+  const changeHours = useHoursChange();
 
   const weekday = WEEKDAY_NAMES[weekdayIndex(date)];
   const title = fromDateKey(date).toLocaleDateString("en-GB", { weekday: "long", day: "numeric", month: "long" });
@@ -37,7 +40,7 @@ export default function DateSheet() {
   const changed = isChanged(schedule, date);
   const isWorking = slots.length > 0;
 
-  const setSlots = (next: TimeSlot[]) => updateSchedule((current) => withDateSlots(current, date, next));
+  const setSlots = (next: TimeSlot[]) => changeHours((current) => withDateSlots(current, date, next));
 
   return (
     <SheetScreen
@@ -50,7 +53,7 @@ export default function DateSheet() {
               label="Go back to usual hours"
               variant="quiet"
               fullWidth
-              onPress={() => updateSchedule((current) => withoutChange(current, date))}
+              onPress={() => changeHours((current) => withoutChange(current, date))}
             />
           )}
         </>

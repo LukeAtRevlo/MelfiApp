@@ -16,6 +16,7 @@ import {
   type TimeSlot,
 } from "@/data/schedule";
 import { formatDuration, formatTime } from "@/lib/dates";
+import { useHoursChange } from "@/lib/useHoursChange";
 import { useSchedule } from "@/state/schedule";
 
 /**
@@ -49,7 +50,9 @@ export default function HoursSheet() {
   const params = useLocalSearchParams<{ day?: string; date?: string; index: string }>();
   const date = params.date;
   const day = Math.min(6, Math.max(0, Number(params.day) || 0));
-  const { schedule, updateSchedule } = useSchedule();
+  const { schedule } = useSchedule();
+  // Asks first if booked sessions would fall outside the new hours
+  const changeHours = useHoursChange();
 
   const slots = date ? hoursForDate(schedule, date) : schedule.days[day];
   const isNew = params.index === "new";
@@ -76,19 +79,19 @@ export default function HoursSheet() {
     }
   };
 
+  // Saves and closes, or stays open if they choose "Go back" at the warning
   const setSlots = (next: TimeSlot[]) =>
-    updateSchedule((current) => (date ? withDateSlots(current, date, next) : withDaySlots(current, day, next)));
+    changeHours(
+      (current) => (date ? withDateSlots(current, date, next) : withDaySlots(current, day, next)),
+      () => router.back(),
+    );
 
   const save = () => {
     const slot = { start, end };
     setSlots(isNew ? [...slots, slot] : slots.map((s, i) => (i === index ? slot : s)));
-    router.back();
   };
 
-  const remove = () => {
-    setSlots(slots.filter((_, i) => i !== index));
-    router.back();
-  };
+  const remove = () => setSlots(slots.filter((_, i) => i !== index));
 
   return (
     <SheetScreen

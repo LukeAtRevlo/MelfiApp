@@ -8,6 +8,7 @@ import { SheetScreen } from "@/components/SheetScreen";
 import { Toggle } from "@/components/Toggle";
 import { DEFAULT_DAY, WEEKDAY_NAMES, nextSlot, sessionsThatFit, usualSessionLength, withDaySlots, type TimeSlot } from "@/data/schedule";
 import { formatDuration, formatTime } from "@/lib/dates";
+import { useHoursChange } from "@/lib/useHoursChange";
 import { useSchedule } from "@/state/schedule";
 import { colors } from "@/theme";
 
@@ -17,17 +18,19 @@ const plural = (count: number, word: string) => `${count} ${word}${count === 1 ?
 export default function DaySheet() {
   const { day: dayParam } = useLocalSearchParams<{ day: string }>();
   const day = Math.min(6, Math.max(0, Number(dayParam) || 0));
-  const { schedule, updateSchedule } = useSchedule();
+  const { schedule } = useSchedule();
+  // Asks first if booked sessions would fall outside the new hours
+  const changeHours = useHoursChange();
 
   const name = WEEKDAY_NAMES[day];
   const slots = schedule.days[day];
   const isWorking = slots.length > 0;
   const fits = sessionsThatFit(slots, usualSessionLength(schedule), schedule.bufferMinutes);
 
-  const setSlots = (next: TimeSlot[]) => updateSchedule((current) => withDaySlots(current, day, next));
+  const setSlots = (next: TimeSlot[]) => changeHours((current) => withDaySlots(current, day, next));
 
   const copyToWeekdays = () =>
-    updateSchedule((current) => ({ ...current, days: current.days.map((d, i) => (i < 5 ? slots : d)) }));
+    changeHours((current) => ({ ...current, days: current.days.map((d, i) => (i < 5 ? slots : d)) }));
 
   return (
     <SheetScreen title={name} footer={<Button label="Done" variant="dark" fullWidth onPress={() => router.back()} />}>
