@@ -71,6 +71,12 @@
         "projectId": "560b48b5-1590-451a-aa7d-f041242de811"
       }
     },
-    "owner": "revlo"
+    "owner": "revlo",
+    "runtimeVersion": {
+      "policy": "fingerprint"
+    },
+    "updates": {
+      "url": "https://u.expo.dev/560b48b5-1590-451a-aa7d-f041242de811"
+    }
   }
 }
