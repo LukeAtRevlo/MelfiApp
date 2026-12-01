@@ -3,7 +3,7 @@
 // Privacy: needs-you items carry client ids only; names are looked up on screen from the in-memory list.
 
 import type { ApiNeedsYouItem } from "@/api/insights";
-import { addDays, startOfWeek, toDateKey } from "@/lib/dates";
+import { addDays, fromDateKey, startOfWeek, toDateKey } from "@/lib/dates";
 import type { AppNotification } from "@/state/notifications";
 
 export type InsightPeriod = "week" | "month";
@@ -92,6 +92,31 @@ export function describeNeedsYou(entries: readonly NeedsYouEntry[]) {
   const more = words.length - 2;
   const sentence = !second ? first : more > 0 ? `${first}, ${second} and ${more} more` : `${first} and ${second}`;
   return sentence ? sentence.charAt(0).toUpperCase() + sentence.slice(1) : "";
+}
+
+/** A day over the daily limit, for Insights' "Busy days ahead" */
+export type BusyDay = { date: string; count: number };
+
+/**
+ * Days from today to `lookAheadDays` ahead with more sessions than the daily limit, soonest first.
+ * None without a limit. Counts the sessions given (the app's upcoming ones, cancelled left out).
+ */
+export function busyDaysAhead(
+  sessions: readonly { date: string }[],
+  limit: number | null,
+  today: string,
+  lookAheadDays = 14,
+): BusyDay[] {
+  if (limit === null) return [];
+  const until = toDateKey(addDays(fromDateKey(today), lookAheadDays));
+  const counts = new Map<string, number>();
+  for (const s of sessions) {
+    if (s.date >= today && s.date <= until) counts.set(s.date, (counts.get(s.date) ?? 0) + 1);
+  }
+  return [...counts]
+    .filter(([, count]) => count > limit)
+    .sort(([a], [b]) => a.localeCompare(b))
+    .map(([date, count]) => ({ date, count }));
 }
 
 /** "13", "2.5": whole hours without a ".0" */

@@ -1,7 +1,7 @@
 import { useCallback, useMemo } from "react";
 
-import { countByDate } from "@/data/sessions";
-import { addDays, describeDay, toDateKey } from "@/lib/dates";
+import { describeDay, toDateKey } from "@/lib/dates";
+import { busyDaysAhead } from "@/lib/insightsView";
 import { usePersistedState } from "@/lib/storage";
 import { useSchedule } from "@/state/schedule";
 import { useSessions } from "@/state/sessions";
@@ -67,12 +67,8 @@ export function useNotifications() {
       }
     }
 
-    const today = toDateKey(now);
-    const until = toDateKey(addDays(now, LOOK_AHEAD_DAYS));
-    const counts = countByDate(upcomingSessions.filter((s) => s.date >= today && s.date <= until));
-    for (const [date, count] of Object.entries(counts).sort(([a], [b]) => a.localeCompare(b))) {
-      // No limit, nothing to flag
-      if (schedule.dailyCapacity === null || count <= schedule.dailyCapacity) continue;
+    // The same days Insights lists under "Busy days ahead"; none without a limit
+    for (const { date, count } of busyDaysAhead(upcomingSessions, schedule.dailyCapacity, toDateKey(now), LOOK_AHEAD_DAYS)) {
       items.push({
         id: `over-limit:${date}:${count}`,
         kind: "over-limit",

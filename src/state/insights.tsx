@@ -76,7 +76,7 @@ const InsightsContext = createContext<InsightsContextValue | null>(null);
 export function InsightsProvider({ children }: { children: ReactNode }) {
   const { isLoaded, isSignedIn, userId } = useAuth();
   const api = useApi();
-  const { notifications, unseenCount, markAllSeen } = useNotifications();
+  const { notifications, isUnseen, markAllSeen } = useNotifications();
 
   const [period, setPeriod] = useState<InsightPeriod>("week");
   const range = periodRange(period);
@@ -197,8 +197,11 @@ export function InsightsProvider({ children }: { children: ReactNode }) {
   const data = mine?.data;
 
   const value = useMemo<InsightsContextValue>(() => {
-    const needsYou = mergeNeedsYou(data?.needsYou ?? [], notifications, dismissed);
+    // Busy days are a pattern, shown in their own "Busy days ahead" card, not a decision to make
+    const decisions = notifications.filter((n) => n.kind !== "over-limit");
+    const needsYou = mergeNeedsYou(data?.needsYou ?? [], decisions, dismissed);
     const serverCount = needsYou.filter((entry) => entry.source === "server").length;
+    const unseenCount = decisions.filter((n) => isUnseen(n.id)).length;
     return {
       period,
       setPeriod,
@@ -215,7 +218,7 @@ export function InsightsProvider({ children }: { children: ReactNode }) {
       markSeen: markAllSeen,
       reload,
     };
-  }, [period, range.label, mine, data, notifications, dismissed, unseenCount, dismiss, rate, markAllSeen, reload]);
+  }, [period, range.label, mine, data, notifications, dismissed, isUnseen, dismiss, rate, markAllSeen, reload]);
 
   return <InsightsContext.Provider value={value}>{children}</InsightsContext.Provider>;
 }

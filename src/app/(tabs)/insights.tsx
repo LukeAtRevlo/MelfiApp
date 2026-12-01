@@ -4,6 +4,7 @@ import {
   BellRing,
   CalendarDays,
   Check,
+  ChevronRight,
   CreditCard,
   Link2,
   Mail,
@@ -29,11 +30,14 @@ import { SegmentedControl } from "@/components/SegmentedControl";
 import { useToast } from "@/components/Toast";
 import { describeDay, formatTime, toDateKey } from "@/lib/dates";
 import { tick } from "@/lib/haptics";
-import { hoursNumber, type InsightPeriod, type NeedsYouEntry } from "@/lib/insightsView";
+import { busyDaysAhead, hoursNumber, type BusyDay, type InsightPeriod, type NeedsYouEntry } from "@/lib/insightsView";
+import { usePersistedState } from "@/lib/storage";
 import { useCalmLoading } from "@/lib/useCalmLoading";
 import { useClients } from "@/state/clients";
 import { useInsights } from "@/state/insights";
 import type { AppNotification, NotificationKind } from "@/state/notifications";
+import { useSchedule } from "@/state/schedule";
+import { useSessions } from "@/state/sessions";
 import { useSubscription } from "@/state/subscription";
 import { useViewDate } from "@/state/viewDate";
 import { colors, fonts, gradients, maxTextScale, radii, shadows, space } from "@/theme";
@@ -289,6 +293,58 @@ function PhoneNeedsYou({ notification, action }: { notification: AppNotification
   );
 }
 
+/**
+ * "Busy days ahead": every day over the daily limit in the next two weeks, in one card. A pattern about
+ * workload rather than a to-do, so it lives here, not in Updates. Tap a day to open it.
+ */
+function BusyDaysCard(props: {
+  days: BusyDay[];
+  limit: number;
+  onOpenDay: (date: string) => void;
+  onChangeLimit: () => void;
+  onHide: () => void;
+}) {
+  const { days, limit, onOpenDay, onChangeLimit, onHide } = props;
+  return (
+    <View className="mt-xxxl">
+      <Text accessibilityRole="header" className="font-body-bold text-body text-ink">
+        Busy days ahead
+      </Text>
+      <View className="mt-md overflow-hidden rounded-card bg-white" style={shadows.card}>
+        <View className="px-lg pb-sm pt-lg">
+          <Text className="font-body text-caption uppercase tracking-wider text-ink-muted">Over your limit of {limit}</Text>
+          <Text className="mt-xs font-body-bold text-body text-ink">
+            {days.length === 1 ? "1 day" : `${days.length} days`} in the next two weeks
+          </Text>
+        </View>
+        {days.map((day) => (
+          <Pressable
+            key={day.date}
+            onPress={() => onOpenDay(day.date)}
+            accessibilityRole="button"
+            accessibilityLabel={`${describeDay(day.date)}, ${day.count} sessions`}
+            accessibilityHint="Opens the day"
+            className="min-h-12 flex-row items-center gap-md border-t border-ink-line px-lg active:bg-ink-wash"
+          >
+            <Text className="flex-1 font-body text-body text-ink">{describeDay(day.date)}</Text>
+            <Text className="font-body text-caption text-ink-muted">{day.count} sessions</Text>
+            <View className="h-1 w-11 rounded-pill bg-yellow" />
+            <ChevronRight color={colors.ink} size={16} strokeWidth={2.25} />
+          </Pressable>
+        ))}
+        <View className="flex-row flex-wrap gap-lg px-lg pb-md pt-sm">
+          <Pressable onPress={onChangeLimit} accessibilityRole="button" className="min-h-9 justify-center active:opacity-60">
+            <Text className="font-body-bold text-caption text-ink">Change my limit</Text>
+          </Pressable>
+          <Pressable onPress={onHide} accessibilityRole="button" className="min-h-9 justify-center active:opacity-60">
+            <Text className="font-body text-caption text-ink-soft">{"That's fine, hide these"}</Text>
+          </Pressable>
+        </View>
+      </View>
+    </View>
+  );
+}
+
 /** Screen: the Insights tab. Totals and a summary for this week or month, what needs you, and what's happened. */
 export default function InsightsScreen() {
   const insets = useSafeAreaInsets();
@@ -345,19 +401,20 @@ export default function InsightsScreen() {
       showToast({ message: e instanceof ApiError ? e.message : "That didn't save. Please try again." }),
     );
 
-  const phoneAction = (n: AppNotification) =>
-    n.kind === "over-limit" && n.date
-      ? {
-          label: "See the day",
-          onPress: () => {
-            setViewDate(n.date!);
-            router.navigate("/");
-          },
-        }
-      : {
-          label: n.kind === "payment" ? "Update payment" : "Manage subscription",
-          onPress: () => manage().catch(() => {}),
-        };
+  // Busy days have their own card now, so what's left here is payment and the trial
+  const phoneAction = (n: AppNotification) => ({
+    label: n.kind === "payment" ? "Update payment" : "Manage subscription",
+    onPress: () => manage().catch(() => {}),
+  });
+
+  // "Busy days ahead": days over the limit in the next two weeks, unless hidden as they are
+  const { schedule } = useSchedule();
+  const { upcomingSessions } = useSessions();
+  const [hiddenBusy, setHiddenBusy] = usePersistedState("melfi:busy-days-hidden", [] as string[]);
+  const busyKey = (day: BusyDay) => `${day.date}:${day.count}`;
+  const busyDays = busyDaysAhead(upcomingSessions, schedule.dailyCapacity, toDateKey(new Date())).filter(
+    (day) => !hiddenBusy.includes(busyKey(day)),
+  );
 
   const recentLine = (r: ApiRecentItem) =>
     r.type === "BOOKED_VIA_LINK"
@@ -422,6 +479,20 @@ export default function InsightsScreen() {
           />
         )}
       </View>
+
+      {busyDays.length > 0 && schedule.dailyCapacity !== null && (
+        <BusyDaysCard
+          days={busyDays}
+          limit={schedule.dailyCapacity}
+          onOpenDay={(date) => {
+            setViewDate(date);
+            router.navigate("/");
+          }}
+          onChangeLimit={() => router.push("/daily-limit")}
+          // Hidden as they are: if a day gets busier still, it comes back
+          onHide={() => setHiddenBusy((current) => [...new Set([...current, ...busyDays.map(busyKey)])])}
+        />
+      )}
 
       <View className="mt-xxxl flex-row items-center gap-sm">
         <Text accessibilityRole="header" className="font-body-bold text-body text-ink">

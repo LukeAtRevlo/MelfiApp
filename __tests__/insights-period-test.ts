@@ -1,6 +1,22 @@
 import type { ApiNeedsYouItem } from "@/api/insights";
-import { describeNeedsYou, hoursNumber, mergeNeedsYou, periodRange } from "@/lib/insightsView";
+import { busyDaysAhead, describeNeedsYou, hoursNumber, mergeNeedsYou, periodRange } from "@/lib/insightsView";
 import type { AppNotification } from "@/state/notifications";
+
+describe("busy days ahead", () => {
+  const on = (date: string, count: number) => Array.from({ length: count }, () => ({ date }));
+  const sessions = [...on("2026-12-09", 7), ...on("2026-12-01", 5), ...on("2026-12-03", 4), ...on("2026-11-30", 9), ...on("2026-12-20", 8)];
+
+  it("lists days over the limit in the next two weeks, soonest first", () => {
+    expect(busyDaysAhead(sessions, 4, "2026-12-01")).toEqual([
+      { date: "2026-12-01", count: 5 },
+      { date: "2026-12-09", count: 7 },
+    ]);
+  });
+
+  it("has none without a limit", () => {
+    expect(busyDaysAhead(sessions, null, "2026-12-01")).toEqual([]);
+  });
+});
 
 // Runs in Europe/London (see jest.global-setup.js)
 

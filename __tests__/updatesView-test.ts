@@ -1,11 +1,5 @@
 import type { ApiNeedsYouItem, ApiRecentItem } from "@/api/insights";
-import {
-  buildUpdates,
-  countUpdates,
-  describeUpdatesCard,
-  filterUpdates,
-  groupUpdates,
-} from "@/lib/updatesView";
+import { buildUpdates, countUpdates, describeUpdatesCard, groupUpdates } from "@/lib/updatesView";
 import type { AppNotification } from "@/state/notifications";
 
 const needs = (id: string, start: string): ApiNeedsYouItem => ({
@@ -25,13 +19,15 @@ const recent = (type: ApiRecentItem["type"], at: string, id: string): ApiRecentI
   bookingLinkId: id,
 });
 
-const overLimit: AppNotification = {
-  id: "over-limit:2026-12-08:6",
+const overLimit = (date: string, count: number): AppNotification => ({
+  id: `over-limit:${date}:${count}`,
   kind: "over-limit",
-  title: "Tuesday 8 December is busier than usual",
-  body: "6 sessions",
-  date: "2026-12-08",
-};
+  title: `${date} is busier than usual`,
+  body: `${count} sessions`,
+  date,
+});
+
+const trial: AppNotification = { id: "trial:2026-12-04", kind: "trial", title: "Your free trial ends soon", body: "" };
 
 const server = {
   timeZone: "Europe/London",
@@ -40,30 +36,29 @@ const server = {
     recent("LINK_ENDED_UNUSED", "2026-11-27T10:00:00Z", "l1"),
     recent("REMINDER_SENT", "2026-11-30T09:00:00Z", "s9"),
     recent("BOOKED_VIA_LINK", "2026-11-30T08:00:00Z", "s3"),
-    recent("BOOKED_VIA_LINK", "2026-11-29T18:00:00Z", "s4"),
   ],
 };
 
-// Monday 30 November 2026, midday in London
-const now = new Date(2026, 10, 30, 12, 0);
+const phone = [overLimit("2026-12-09", 7), trial, overLimit("2026-12-08", 6)];
 
 describe("buildUpdates", () => {
-  it("puts what needs you first (soonest first, then the phone's), then the news newest first, without reminders", () => {
-    const keys = buildUpdates(server, [overLimit]).map((e) => e.key);
-    expect(keys).toEqual([
+  it("keeps decisions in Needs you, and makes busy days news, soonest first, before what happened", () => {
+    expect(buildUpdates(server, phone).map((e) => e.key)).toEqual([
       "needs:DAY_OFF:s1",
       "needs:DAY_OFF:s2",
-      "phone:over-limit:2026-12-08:6",
+      "phone:trial:2026-12-04",
+      "busy:over-limit:2026-12-08:6",
+      "busy:over-limit:2026-12-09:7",
       "BOOKED_VIA_LINK:s3",
-      "BOOKED_VIA_LINK:s4",
       "LINK_ENDED_UNUSED:l1",
     ]);
   });
 
-  it("leaves out dismissed items", () => {
+  it("leaves out dismissed items and reminders", () => {
     const keys = buildUpdates(server, [], new Set(["DAY_OFF:s1"])).map((e) => e.key);
     expect(keys).not.toContain("needs:DAY_OFF:s1");
     expect(keys).toContain("needs:DAY_OFF:s2");
+    expect(keys.some((k) => k.startsWith("REMINDER_SENT"))).toBe(false);
   });
 
   it("is empty before anything has loaded", () => {
@@ -71,32 +66,21 @@ describe("buildUpdates", () => {
   });
 });
 
-describe("filterUpdates and groupUpdates", () => {
-  const all = buildUpdates(server, [overLimit]);
-
-  it("filters by kind", () => {
-    expect(filterUpdates(all, "needs-you")).toHaveLength(3);
-    expect(filterUpdates(all, "bookings").map((e) => e.key)).toEqual(["BOOKED_VIA_LINK:s3", "BOOKED_VIA_LINK:s4"]);
-    expect(filterUpdates(all, "links").map((e) => e.key)).toEqual(["LINK_ENDED_UNUSED:l1"]);
-  });
-
-  it("groups into Needs you, Today, Yesterday and Earlier, leaving out empty ones", () => {
-    const sections = groupUpdates(all, now);
-    expect(sections.map((s) => [s.label, s.entries.length])).toEqual([
+describe("groupUpdates", () => {
+  it("has Needs you and Recently, leaving out an empty one", () => {
+    const all = buildUpdates(server, phone);
+    expect(groupUpdates(all).map((s) => [s.label, s.entries.length])).toEqual([
       ["Needs you", 3],
-      ["Today", 1],
-      ["Yesterday", 1],
-      ["Earlier", 1],
+      ["Recently", 4],
     ]);
-    expect(groupUpdates(filterUpdates(all, "links"), now).map((s) => s.label)).toEqual(["Earlier"]);
+    expect(groupUpdates(buildUpdates(undefined, [overLimit("2026-12-08", 6)])).map((s) => s.label)).toEqual(["Recently"]);
   });
 });
 
 describe("countUpdates and describeUpdatesCard", () => {
-  const all = buildUpdates(server, [overLimit]);
-
-  it("counts unseen updates and what needs you", () => {
-    expect(countUpdates(all, new Set())).toEqual({ unread: 6, needsYou: 3 });
+  it("counts unseen updates, and only decisions as needing you", () => {
+    const all = buildUpdates(server, phone);
+    expect(countUpdates(all, new Set())).toEqual({ unread: 7, needsYou: 3 });
     expect(countUpdates(all, new Set(all.map((e) => e.key)))).toEqual({ unread: 0, needsYou: 3 });
   });
 
