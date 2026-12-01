@@ -1,6 +1,6 @@
 import { router } from "expo-router";
 import { useState } from "react";
-import { Alert, Text } from "react-native";
+import { Text } from "react-native";
 
 import { ApiError } from "@/api/client";
 import { Button } from "@/components/Button";
@@ -8,6 +8,7 @@ import { SheetScreen } from "@/components/SheetScreen";
 import { TextField } from "@/components/TextField";
 import { TimeWheel } from "@/components/TimeWheel";
 import { formatDuration } from "@/lib/dates";
+import { confirmWithWarning } from "@/lib/haptics";
 import { useSchedule } from "@/state/schedule";
 
 /** Every length the backend allows (5 minutes to 8 hours), in 5-minute steps */
@@ -65,7 +66,7 @@ export function SessionTypeSheet({ id }: { id: string }) {
     );
 
   const confirmRemove = () =>
-    Alert.alert(`Remove ${existing?.name}?`, "It won't be offered for new bookings. Past sessions keep it.", [
+    confirmWithWarning(`Remove ${existing?.name}?`, "It won't be offered for new bookings. Past sessions keep it.", [
       { text: "Keep", style: "cancel" },
       {
         text: "Remove",

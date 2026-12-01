@@ -9,6 +9,7 @@ import { SheetScreen } from "@/components/SheetScreen";
 import { TextField } from "@/components/TextField";
 import { looksLikeEmail } from "@/lib/auth";
 import { pickContact } from "@/lib/contacts";
+import { success } from "@/lib/haptics";
 import { useClients } from "@/state/clients";
 
 /** What the backend accepts: digits, spaces, brackets, dashes and an optional leading + */
@@ -74,6 +75,7 @@ export default function ClientFormSheet() {
         email: email.trim(),
         ...(phone.trim() && { phone: phone.trim() }),
       });
+      success();
       router.back();
     } catch (e) {
       setProblem(e instanceof ApiError ? e.message : "We couldn't save this client. Please try again.");

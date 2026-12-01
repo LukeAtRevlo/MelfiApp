@@ -1,5 +1,8 @@
 import { Pressable, Text, View } from "react-native";
 
+import { tick } from "@/lib/haptics";
+import { maxTextScale } from "@/theme";
+
 type SegmentedControlProps<T extends string> = {
   options: readonly { value: T; label: string }[];
   value: T;
@@ -15,7 +18,10 @@ export function SegmentedControl<T extends string>({ options, value, onChange }:
         return (
           <Pressable
             key={option.value}
-            onPress={() => onChange(option.value)}
+            onPress={() => {
+              if (!isSelected) tick();
+              onChange(option.value);
+            }}
             accessibilityRole="tab"
             accessibilityState={{ selected: isSelected }}
             className={`min-h-11 flex-1 items-center justify-center rounded-pill px-md ${
@@ -23,7 +29,10 @@ export function SegmentedControl<T extends string>({ options, value, onChange }:
               isSelected ? "bg-ink active:bg-ink-soft" : "active:bg-ink-wash"
             }`}
           >
-            <Text className={`font-body-bold text-body ${isSelected ? "text-paper" : "text-ink-muted"}`}>
+            <Text
+              maxFontSizeMultiplier={maxTextScale}
+              className={`font-body-bold text-body ${isSelected ? "text-paper" : "text-ink-muted"}`}
+            >
               {option.label}
             </Text>
           </Pressable>

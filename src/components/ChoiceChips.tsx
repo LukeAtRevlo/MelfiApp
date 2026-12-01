@@ -1,5 +1,8 @@
 import { Text, Pressable, View } from "react-native";
 
+import { tick } from "@/lib/haptics";
+import { maxTextScale } from "@/theme";
+
 type ChoiceChipsProps<T extends string | number> = {
   options: readonly { value: T; label: string; accessibilityLabel?: string }[];
   /** The chosen values; one for a single choice */
@@ -24,7 +27,10 @@ export function ChoiceChips<T extends string | number>({ options, selected, onPr
         return (
           <Pressable
             key={option.value}
-            onPress={() => onPress(option.value)}
+            onPress={() => {
+              tick();
+              onPress(option.value);
+            }}
             accessibilityRole={multiple ? "checkbox" : "radio"}
             accessibilityState={{ checked: isSelected }}
             accessibilityLabel={option.accessibilityLabel}
@@ -33,7 +39,9 @@ export function ChoiceChips<T extends string | number>({ options, selected, onPr
               isSelected ? "bg-ink active:bg-ink-soft" : "border border-ink-line bg-white active:bg-ink-wash"
             }`}
           >
-            <Text className={`font-body-bold text-body ${isSelected ? "text-paper" : "text-ink"}`}>{option.label}</Text>
+            <Text maxFontSizeMultiplier={maxTextScale} className={`font-body-bold text-body ${isSelected ? "text-paper" : "text-ink"}`}>
+              {option.label}
+            </Text>
           </Pressable>
         );
       })}

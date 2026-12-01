@@ -5,7 +5,8 @@ import { Pressable, Text, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { BrandDot } from "@/components/BrandDot";
-import { colors, shadows, space } from "@/theme";
+import { press, tick } from "@/lib/haptics";
+import { colors, maxTextScale, shadows, space } from "@/theme";
 
 type TabBarProps = Parameters<NonNullable<ComponentProps<typeof Tabs>["tabBar"]>>[0] & {
   /** The yellow plus button beside the tabs */
@@ -46,6 +47,7 @@ export function FloatingTabBar({ state, descriptors, navigation, insets, onNewSe
           const onPress = () => {
             const event = navigation.emit({ type: "tabPress", target: route.key, canPreventDefault: true });
             if (!focused && !event.defaultPrevented) {
+              tick();
               navigation.navigate(route.name, route.params);
             }
           };
@@ -61,7 +63,10 @@ export function FloatingTabBar({ state, descriptors, navigation, insets, onNewSe
             >
               {options.tabBarIcon?.({ focused, color: focused ? colors.paper : colors.inkMuted, size: 20 })}
               {!!badge && <BrandDot size={9} style={{ position: "absolute", top: 8, right: "28%" }} />}
-              <Text className={`mt-0.5 font-body text-caption ${focused ? "text-paper" : "text-ink-muted"}`}>
+              <Text
+                maxFontSizeMultiplier={maxTextScale}
+                className={`mt-0.5 font-body text-caption ${focused ? "text-paper" : "text-ink-muted"}`}
+              >
                 {label}
               </Text>
             </Pressable>
@@ -70,7 +75,10 @@ export function FloatingTabBar({ state, descriptors, navigation, insets, onNewSe
       </View>
 
       <Pressable
-        onPress={onNewSession}
+        onPress={() => {
+          press();
+          onNewSession?.();
+        }}
         accessibilityRole="button"
         accessibilityLabel="New session"
         className="h-16 w-16 items-center justify-center rounded-pill bg-yellow active:bg-yellow-light"

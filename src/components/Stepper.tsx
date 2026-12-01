@@ -2,6 +2,7 @@ import { Minus, Plus } from "lucide-react-native";
 import { Text, View } from "react-native";
 
 import { IconButton } from "@/components/IconButton";
+import { tick } from "@/lib/haptics";
 
 type StepperProps = {
   value: number;
@@ -20,7 +21,10 @@ export function Stepper({ value, min, max, onChange, unit }: StepperProps) {
         icon={Minus}
         label={`Fewer ${unit}`}
         disabled={value <= min}
-        onPress={() => onChange(value - 1)}
+        onPress={() => {
+          tick();
+          onChange(value - 1);
+        }}
       />
       <Text
         accessibilityLiveRegion="polite"
@@ -29,7 +33,12 @@ export function Stepper({ value, min, max, onChange, unit }: StepperProps) {
       >
         {value}
       </Text>
-      <IconButton icon={Plus} label={`More ${unit}`} disabled={value >= max} onPress={() => onChange(value + 1)} />
+      <IconButton icon={Plus} label={`More ${unit}`} disabled={value >= max}
+        onPress={() => {
+          tick();
+          onChange(value + 1);
+        }}
+      />
     </View>
   );
 }

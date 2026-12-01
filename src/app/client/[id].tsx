@@ -1,7 +1,7 @@
 import { router, useLocalSearchParams } from "expo-router";
 import { History, Mail, MapPin, Phone, Send, Video } from "lucide-react-native";
 import { useState } from "react";
-import { Alert, Linking, Text, View } from "react-native";
+import { Linking, Text, View } from "react-native";
 
 import { Button } from "@/components/Button";
 import { ListRow } from "@/components/ListRow";
@@ -10,6 +10,7 @@ import { ApiError } from "@/api/client";
 import { nextSessionFor, weekLoadedFor } from "@/data/clients";
 import { describeLocation } from "@/data/sessions";
 import { describeDay } from "@/lib/dates";
+import { confirmWithWarning } from "@/lib/haptics";
 import { useClients } from "@/state/clients";
 import { useSessions } from "@/state/sessions";
 import { colors, shadows } from "@/theme";
@@ -40,7 +41,7 @@ export default function ClientSheet() {
 
   // Permanent (UK GDPR erasure), so always asked first
   const confirmErase = () =>
-    Alert.alert(
+    confirmWithWarning(
       `Remove ${client.firstName}?`,
       "This permanently erases their details and all their sessions. It can't be undone.",
       [

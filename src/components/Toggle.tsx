@@ -1,5 +1,7 @@
 import { Pressable, View } from "react-native";
 
+import { toggle } from "@/lib/haptics";
+
 type ToggleProps = {
   value: boolean;
   onChange: (value: boolean) => void;
@@ -11,7 +13,10 @@ type ToggleProps = {
 export function Toggle({ value, onChange, label }: ToggleProps) {
   return (
     <Pressable
-      onPress={() => onChange(!value)}
+      onPress={() => {
+        toggle(!value);
+        onChange(!value);
+      }}
       accessibilityRole="switch"
       accessibilityLabel={label}
       accessibilityState={{ checked: value }}

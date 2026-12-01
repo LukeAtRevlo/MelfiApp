@@ -1,7 +1,7 @@
 import { router } from "expo-router";
 import { Link2, Lock } from "lucide-react-native";
 import { useState, type ReactNode } from "react";
-import { Alert, Text, View } from "react-native";
+import { Text, View } from "react-native";
 
 import { ApiError } from "@/api/client";
 import { Button } from "@/components/Button";
@@ -10,6 +10,7 @@ import { SheetScreen } from "@/components/SheetScreen";
 import { TextField } from "@/components/TextField";
 import type { Place } from "@/data/schedule";
 import { joinAddress, splitAddress, type AddressParts } from "@/lib/address";
+import { confirmWithWarning } from "@/lib/haptics";
 import { useSchedule } from "@/state/schedule";
 import { colors } from "@/theme";
 
@@ -168,7 +169,7 @@ function EditPlace({ place }: { place: Place }) {
 
   // Past sessions keep showing where they were; it just can't be used for new ones
   const confirmRemove = () =>
-    Alert.alert(`Remove ${place.name}?`, "It won't be offered for new sessions. Past sessions still show it.", [
+    confirmWithWarning(`Remove ${place.name}?`, "It won't be offered for new sessions. Past sessions still show it.", [
       { text: "Keep", style: "cancel" },
       {
         text: "Remove",

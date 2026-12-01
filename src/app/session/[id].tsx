@@ -1,7 +1,7 @@
 import { router, useLocalSearchParams } from "expo-router";
 import { MapPin, Video } from "lucide-react-native";
 import { useState } from "react";
-import { Alert, Text, View } from "react-native";
+import { Text, View } from "react-native";
 
 import { ApiError } from "@/api/client";
 import type { ApiSessionStatus } from "@/api/sessions";
@@ -10,6 +10,7 @@ import { SheetScreen } from "@/components/SheetScreen";
 import { useToast } from "@/components/Toast";
 import { describeLocation, type Session } from "@/data/sessions";
 import { formatTime, fromDateKey, minutesSinceMidnight, toDateKey } from "@/lib/dates";
+import { confirmWithWarning } from "@/lib/haptics";
 import { useSessions } from "@/state/sessions";
 import { colors, shadows } from "@/theme";
 
@@ -102,7 +103,7 @@ export default function SessionSheet() {
   // Ask whether to tell the client: melfi emails them (EM-06) with a calendar file that removes it
   const firstName = session.clientName.split(" ")[0] || "your client";
   const confirmCancel = () =>
-    Alert.alert(
+    confirmWithWarning(
       `Cancel ${session.clientName}'s session?`,
       `${when}. It'll leave your diary. Shall we email ${firstName} to let them know?`,
       [

@@ -19,6 +19,7 @@ import { FormSection } from "@/components/FormSection";
 import { ScheduleGate } from "@/components/ScheduleGate";
 import { hoursForDate } from "@/data/schedule";
 import { addDays, formatDuration, fromDateKey, toDateKey } from "@/lib/dates";
+import { success } from "@/lib/haptics";
 import { useProfile } from "@/state/profile";
 import { useAvailability, type FreeTime } from "@/state/availability";
 import { useClients } from "@/state/clients";
@@ -182,7 +183,10 @@ export default function BookingLinkScreen() {
 
     const from = displayName.trim() || "Your therapist";
     const result = await Share.share({ message: `${from} has shared some times for you to book a session: ${url}` });
-    if (result.action === Share.sharedAction) router.back();
+    if (result.action === Share.sharedAction) {
+      success();
+      router.back();
+    }
   };
 
   return (
