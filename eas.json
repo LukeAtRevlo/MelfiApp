@@ -10,7 +10,8 @@
       "android": {
         "buildType": "apk"
       },
-      "channel": "development"
+      "channel": "development",
+      "env": { "SENTRY_DISABLE_AUTO_UPLOAD": "true" }
     },
     "development-simulator": {
       "extends": "development",
@@ -25,12 +26,14 @@
         "buildType": "apk"
       },
       "environment": "preview",
-      "channel": "preview"
+      "channel": "preview",
+      "env": { "SENTRY_DISABLE_AUTO_UPLOAD": "true" }
     },
     "production": {
       "autoIncrement": true,
       "environment": "production",
-      "channel": "production"
+      "channel": "production",
+      "env": { "SENTRY_DISABLE_AUTO_UPLOAD": "true" }
     }
   },
   "submit": {

@@ -63,7 +63,15 @@
         {
           "faceIDPermission": "melfi uses Face ID to check it's you, so your clients' details stay private."
         }
-      ]
+      ],
+      [
+        "expo-notifications",
+        {
+          "icon": "./assets/android-icon-monochrome.png",
+          "color": "#1c1906"
+        }
+      ],
+      "@sentry/react-native"
     ],
     "extra": {
       "router": {},
