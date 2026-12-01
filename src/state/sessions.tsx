@@ -19,7 +19,6 @@ import {
   type ApiSessionStatus,
 } from "@/api/sessions";
 import { accountReady } from "@/api/me";
-import { getExternalEventsForWeek } from "@/data/externalEvents";
 import type { Session } from "@/data/sessions";
 import { freeStartTimes } from "@/lib/availability";
 import { addDays, fromDateKey, startOfWeek, toDateKey } from "@/lib/dates";
@@ -28,7 +27,6 @@ import {
   newSessionToApi,
   sessionFromApi,
 } from "@/lib/sessionMapping";
-import { useCalendars } from "@/state/calendars";
 import { useClients } from "@/state/clients";
 import { useSchedule } from "@/state/schedule";
 
@@ -103,7 +101,6 @@ export function SessionsProvider({ children }: { children: ReactNode }) {
   const api = useApi();
   const { clientById, loaded: clientsLoaded } = useClients();
   const { schedule, placeById } = useSchedule();
-  const { connections } = useCalendars();
 
   const [loaded, setLoaded] = useState<Loaded>(empty);
   const mine = isSignedIn && loaded.owner === userId ? loaded : empty;
@@ -229,20 +226,11 @@ export function SessionsProvider({ children }: { children: ReactNode }) {
   const freeTimesOn = useCallback(
     (dateKey: string, length: number, except?: string) => {
       const date = fromDateKey(dateKey);
-      const blocking = connections
-        .filter((c) => c.blockAvailability)
-        .map((c) => c.provider);
-      const busy = [
-        ...sessionsForWeek(date).filter(
-          (s) => s.date === dateKey && s.id !== except,
-        ),
-        ...getExternalEventsForWeek(date, blocking).filter(
-          (e) => e.date === dateKey,
-        ),
-      ];
+      // Busy times from the therapist's other calendars will join these once they're read for real
+      const busy = sessionsForWeek(date).filter((s) => s.date === dateKey && s.id !== except);
       return freeStartTimes(schedule, dateKey, length, busy);
     },
-    [connections, schedule, sessionsForWeek],
+    [schedule, sessionsForWeek],
   );
 
   const book = useCallback(

@@ -19,11 +19,9 @@ import { TextLink } from "@/components/TextLink";
 import { SessionTimeline } from "@/components/SessionTimeline";
 import { WeekAgenda } from "@/components/WeekAgenda";
 import { WeekStrip } from "@/components/WeekStrip";
-import { getExternalEventsForWeek } from "@/data/externalEvents";
 import { describeHours, hoursForDate, isChanged } from "@/data/schedule";
 import { countByDate, sortByStartTime } from "@/data/sessions";
 import { addDays, fromDateKey, relativeDay, startOfWeek, toDateKey, weekDays } from "@/lib/dates";
-import { useCalendars } from "@/state/calendars";
 import { useAppLock } from "@/state/appLock";
 import { useUpdates } from "@/state/updates";
 import { usePullToRefresh } from "@/state/refresh";
@@ -52,7 +50,6 @@ export default function TodayScreen() {
   const tabBarInset = useTabBarInset();
   const { schedule, loaded: scheduleLoaded } = useSchedule();
   const { dailyCapacity } = schedule;
-  const { connections } = useCalendars();
   const { unread } = useUpdates();
 
   // SH-25: once, after setting up (or on first opening this version), offer the app lock. Never again
@@ -92,10 +89,6 @@ export default function TodayScreen() {
   const isThisWeek = weekKey === toDateKey(startOfWeek(now));
   const days = weekDays(selectedDay);
   const weekSessions = sessionsForWeek(selectedDay);
-  const weekEvents = getExternalEventsForWeek(
-    selectedDay,
-    connections.map((c) => c.provider),
-  );
 
   const weekLabel = isThisWeek ? "This week" : `${shortDate(days[0])} – ${shortDate(days[6])}`;
 
@@ -103,7 +96,6 @@ export default function TodayScreen() {
   const sessions = sortByStartTime(
     weekSessions.filter((s) => s.date === selectedDate),
   );
-  const events = weekEvents.filter((e) => e.date === selectedDate);
   const nextSession = isToday ? sessions.find((s) => s.status === "upcoming") : undefined;
   // The soonest session on a later day than the one showing (loaded up to eight weeks ahead)
   const nextAfter = upcomingSessions.find((s) => s.date > selectedDate);
@@ -285,7 +277,6 @@ export default function TodayScreen() {
               <View className="mt-xxxl">
                 <SessionTimeline
                   sessions={sessions}
-                  events={events}
                   nextSessionId={nextSession?.id}
                 />
               </View>
